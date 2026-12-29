@@ -19,7 +19,7 @@ async function client(name){
   clients.push(c)
   await c.connect(new StdioClientTransport({command:process.execPath,args:['--disable-warning=ExperimentalWarning',app,'--mcp','--cliente',name,...args]}))
   const {tools}=await c.listTools()
-  assert.equal(tools.length,12)
+  assert.equal(tools.length,14)
   const run=async(name,input,fail=false)=>{
     const result=await c.callTool({name,arguments:input})
     assert.equal(!!result.isError,fail,JSON.stringify(result.content).slice(0,400))
@@ -55,7 +55,7 @@ async function run(){
   assert.equal(history.mensagens[1].citado,'@Claude revise com atenção.')
   await api('enviar',{sala,texto:'Vamos começar.'})
   assert.equal((await x('acompanhar',{sessao:a,depois:id})).mensagens.length,1)
-  console.log('OK 3 clientes MCP, 12 ferramentas, espera, resposta, menção e painel')
+  console.log('OK 3 clientes MCP, 14 ferramentas, espera, resposta, menção e painel')
   const {id:doc}=await x('editar_documento',{sessao:a,acao:'criar',titulo:'Plano X',tipo:'Plano',conteudo:'linha 1\nlinha 2\n'})
   const edit={acao:'substituir',doc,base:1,trecho:'linha 2',conteudo:'teste 2',resumo:'Acerta a segunda linha'}
   const change=await y('editar_documento',{sessao:b,...edit})

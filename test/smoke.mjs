@@ -23,7 +23,7 @@ async function agent(id,nome){
   const client=new Client({name:nome,version:'1'})
   await client.connect(new StreamableHTTPClientTransport(new URL(url+'/mcp'),{requestInit:{headers:{Authorization:'Bearer '+token.chave}}}))
   clients.push(client)
-  assert.equal((await client.listTools()).tools.length,12)
+  assert.equal((await client.listTools()).tools.length,14)
   let sessao
   const exec=async(name,args={},err=false)=>{
     const res=await client.callTool({name,arguments:{sessao,...args}})

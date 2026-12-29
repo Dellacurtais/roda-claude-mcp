@@ -35,3 +35,4 @@ Acesso privado.txt
 coverage/
 .DS_Store
 Thumbs.db
+/roda-pc-test-*/

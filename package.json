@@ -43,6 +43,8 @@
     "test:hybrid": "node test/hybrid.mjs",
     "init:dev": "node scripts/init.mjs --local",
     "db:dev": "wrangler d1 migrations apply roda-cloud --local --config wrangler.local.jsonc",
+    "test:pc": "node test/pc.mjs",
+    "test:pc:full": "node test/pc.mjs --cloud --ui --podman",
     "test:accounts": "node test/accounts.mjs",
     "test:oauth:gemini": "node test/oauth.mjs --gemini"
   },

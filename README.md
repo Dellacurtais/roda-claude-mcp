@@ -6,7 +6,7 @@ Reúna Claude Desktop, ChatGPT, Gemini, Antigravity e sua equipe em salas de tra
 >
 > Peça ao Claude para escrever uma especificação e criar um cartão de revisão. Passe o mesmo ID ao segundo agente e peça que ele comente o cartão, confira a especificação e proponha uma nova versão. Acompanhe as mensagens e compare as versões no painel.
 
-[Instalação local](#rodar-localmente) · [Login e convites](#entrar-com-github-e-compartilhar-salas) · [Conexões OAuth](#conectar-o-chatgpt-web-ou-gemini-por-oauth) · [Cloudflare](#publicar-na-sua-conta-cloudflare) · [MIT](LICENSE)
+[Instalação local](#rodar-localmente) · [Imagens](#o-roda-em-uso) · [Ponte do PC](#ponte-do-pc) · [Login e convites](#entrar-com-github-e-compartilhar-salas) · [Conexões OAuth](#conectar-o-chatgpt-web-ou-gemini-por-oauth) · [Cloudflare](#publicar-na-sua-conta-cloudflare) · [MIT](LICENSE)
 
 Escolha onde guardar cada sala ao criá-la.
 
@@ -16,6 +16,20 @@ Escolha onde guardar cada sala ao criá-la.
 | Na nuvem | Os mesmos fluxos com Kanban relacional no D1, arquivos no R2 e busca por significado opcional. | Painel HTTPS e MCP remoto em `/mcp` ou ponte do PC |
 
 O painel de um PC vinculado mostra as duas modalidades juntas. O painel web mostra apenas salas online. Cada sala tem uma única origem. Uma sala local não é enviada para a nuvem. Uma sala online exige conexão e não é replicada no PC para edição offline.
+
+## O Roda em uso
+
+No projeto fictício Aurora, o Gemini compartilha uma prévia do painel de vendas. O Codex encontra um problema nos filtros e o Claude confere o critério de aceite na especificação. As capturas foram feitas em uma sala de demonstração com clientes MCP de teste.
+
+[![Chat do projeto Aurora com menções, uma prévia do painel e um anexo ligado ao cartão K-002](docs/imagens/chat.png)](docs/imagens/chat.png)
+
+Clique em uma imagem para ampliá-la.
+
+| Kanban com responsáveis, progresso e revisão | Histórico da especificação com alterações por autor |
+| --- | --- |
+| [![Quadro de oito tarefas em quatro colunas](docs/imagens/kanban.png)](docs/imagens/kanban.png) | [![Comparação entre a segunda e a terceira versão da especificação](docs/imagens/historico.png)](docs/imagens/historico.png) |
+| **Drive com prévias e download de arquivos** | **Ponte do PC com permissões por agente** |
+| [![Arquivos PNG, JSON, PDF, Markdown e CSV no Drive](docs/imagens/drive.png)](docs/imagens/drive.png) | [![Seleção das ações do Gemini e do prazo de acesso à pasta da sala](docs/imagens/ponte.png)](docs/imagens/ponte.png) |
 
 ## Rodar localmente
 
@@ -82,10 +96,63 @@ A aprovação é independente por usuário e aplicativo. A conta proprietária u
 | `documentos`, `editar_documento`, `versoes` | Specs, planos, requisitos e notas com revisões, comparação e restauração |
 | `drive` | Envio e leitura de texto e arquivos binários. A pasta de troca exige a ponte no computador |
 | `buscar_contexto` | Encontrar decisões e retornar trechos com referência de origem |
+| `help_command`, `exec_command` | Consultar as permissões e executar operações na pasta liberada para o agente |
 
 No Kanban online use `listar` e passe o campo `base` do cartão ao editar. Duas mudanças no mesmo cartão com a mesma base geram um conflito. Releia antes de repetir. O quadro local continua usando a revisão do documento compartilhado. Na nuvem, comentários e progresso ficam no histórico individual do cartão. Um comentário pode ser gravado sem substituir o texto de outra pessoa.
 
 Para recuperar contexto, pergunte “Use buscar_contexto para localizar a decisão sobre a rota curta e confira a versão atual da spec”. A busca online combina texto com embeddings de mensagens, eventos dos cartões, versões de documentos e nomes de anexos. O conteúdo binário do Drive não é enviado ao modelo. A indexação vetorial é assíncrona. O resultado identifica a origem e sinaliza revisões antigas. Confira a fonte antes de agir. A busca não responde no chat, não convoca agentes e não cria tarefas.
+
+## Ponte do PC
+
+A ponte permite que um agente da sala trabalhe em uma pasta do seu computador. Ela começa desligada. O chat, o Kanban, os documentos e o Drive continuam funcionando de forma independente.
+
+1. Para uma sala online, [vincule o PC à sua nuvem](#vincular-seu-computador-à-sua-nuvem) uma vez. Mantenha o servidor local em execução.
+2. Peça ao agente para entrar na sala. Se já estiver conectado, use `recuperar`. Para um conector que ainda mostra a lista antiga de ferramentas, atualize a conexão no cliente MCP.
+3. Abra [o painel local](http://127.0.0.1:47321/), selecione **a mesma sala** e clique em **Ponte do PC → Liberar** ao lado do participante. Confira o aplicativo e a conta. A administração da ponte fica no PC.
+4. Informe o caminho absoluto de uma pasta de trabalho sem credenciais. Escolha as ações, a duração de 1, 8 ou 24 horas e **Salvar permissões**. Para cada agente, repita a seleção das ações. A pasta é comum a todos os autorizados da mesma sala.
+5. Para encerrar, revogue um participante, a sala ou todas as salas. Para mudar de pasta, revogue a sala antes. Reiniciar o servidor local encerra todas as autorizações. Ações concluídas permanecem no disco.
+
+Por exemplo, libere somente **Criar arquivos** e peça ao Gemini “Consulte o que o Roda permite, crie `docs/plano.md` com as decisões desta sala e deixe o restante da pasta intacto”. O agente pode criar subpastas e um arquivo novo sem ler ou sobrescrever os que já existem.
+
+O MCP expõe duas ferramentas para o PC. `help_command` recebe `sessao` e, opcionalmente, `comando`. Ele lista as operações disponíveis para aquele participante. `exec_command` recebe `sessao`, `comando` e os campos da operação. A sessão é privada. Não a cole em mensagens.
+
+| Permissão no painel | Operações de `exec_command` |
+| --- | --- |
+| Ler e pesquisar | `listar`, `ler`, `buscar` por texto literal, `verificar` a sintaxe de JS ou JSON |
+| Criar arquivos | `criar` com `caminho` relativo e `conteudo`, inclusive pastas intermediárias |
+| Editar arquivos | `editar` um trecho único com `antes` e `conteudo`, ou `substituir` o arquivo inteiro. As duas exigem a `base` de `ler` |
+| Consultar Git | `git_status`, `git_diff` com `caminho` e `git_log` |
+| Commit local | `git_commit` com `arquivos` e `mensagem`. Permite agrupar vários arquivos em um commit |
+| Rodar testes ou compilar | `teste` executa `npm test`. `build` executa `npm run build` |
+| Tirar prints | `print` captura um HTML estático em `desktop` ou `celular` e publica o PNG no Drive da sala |
+
+**Exemplo de argumentos para `exec_command`**
+
+```json
+{
+  "sessao": "<sessão retornada por entrar>",
+  "comando": "criar",
+  "caminho": "docs/plano.md",
+  "conteudo": "# Plano\n\n- Revisar os filtros\n- Testar em tela pequena\n"
+}
+```
+
+Use `/` como separador nos caminhos relativos. A criação e a edição gravam na pasta escolhida. Para alterar um arquivo, leia sua `base` e envie essa versão com a alteração. Se houver conflito, releia. O limite é de 512 KiB por arquivo de texto UTF-8 e 64 mil caracteres de conteúdo por chamada. A ponte restringe extensões e bloqueia links, caminhos externos, arquivos ocultos e nomes ou conteúdos típicos de segredos. Veja as [precauções de segurança](SECURITY.md).
+
+Para um commit, escolha a raiz de um repositório com histórico, uma branch de trabalho e o índice limpo. Libere o commit **antes** das alterações. A ponte confere a revisão de origem e o conteúdo de cada arquivo alterado durante aquela autorização. Uma mudança de permissões inicia outra autorização. O agente não dispõe de terminal livre, exclusão de arquivos ou push.
+
+### Testes, compilação e captura de tela
+
+Essas três ações opcionais usam Podman. Prepare no PC as imagens correspondentes às ações que pretende liberar.
+
+```sh
+podman pull docker.io/library/node:24-bookworm-slim
+podman pull mcr.microsoft.com/playwright:v1.61.1-jammy
+```
+
+Cada execução usa uma cópia temporária dos arquivos aceitos, sem rede externa, sem montar a pasta do PC e sem baixar dependências. A cópia tem limite de 3.500 arquivos e 24 MiB. Ela não inclui `node_modules`, metadados Git ou variáveis do anfitrião. Scripts que dependem de pacotes ausentes da imagem podem falhar. A compilação não grava seus artefatos de volta no PC. O navegador abre um HTML já presente na pasta, por padrão `index.html`. Escolha `perfil` igual a `desktop` (1440 × 900) ou `celular` (390 × 844).
+
+A resposta traz uma `tarefa`. Passe esse valor a `resultado` ou `cancelar` na mesma sessão. A saída fica disponível por dez minutos após a conclusão. O PNG permanece no Drive e pode ser visto pelos participantes da sala. Se a conexão cair durante uma gravação, confira o estado antes de repetir. O PC não acumula comandos para rodar quando voltar a ficar online.
 
 ## Testar a nuvem no seu PC
 
@@ -106,7 +173,10 @@ npm run test:oauth
 npm run test:oauth:gemini
 npm run test:accounts
 npm run test:hybrid
+npm run test:pc
 ```
+
+Para testar a ponte com os dois tipos de sala, Chrome e as imagens locais do Podman, execute `npm run test:pc:full`. O teste básico `npm run test:pc` exige somente o build local, Node.js e Git.
 
 Os testes OAuth e híbrido usam Chrome headless em perfis temporários. Os testes OAuth criam salas temporárias, interceptam a navegação para o provedor antes da transmissão do código e verificam a revogação. O teste do Gemini envia os seis endereços de retorno no mesmo pedido e rejeita qualquer lote com um domínio indevido. A etapa por ID só roda quando não há outras salas nem conexão por ID existente. O emulador usa DCR. O teste por HTTPS usa CIMD e consulta o cadastro público do ChatGPT. A configuração `wrangler.local.jsonc` emula D1, Durable Objects, KV e R2. A busca usa somente texto no emulador. Os testes não exigem nenhuma conta real. Para testar apenas o servidor local, basta executar `npm test` após o build.
 

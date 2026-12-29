@@ -18,6 +18,7 @@ jobs:
       - run: npm run build
       - run: npm test
       - run: npm run test:accounts
+      - run: npm run test:pc
       - run: node instalar.cjs --ensaio
       - run: node --disable-warning=ExperimentalWarning test/delete-room.mjs --sem-navegador
       - run: npm run init:dev

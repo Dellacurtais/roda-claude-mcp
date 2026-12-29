@@ -1,3 +1,4 @@
+import {computer} from './pc.js'
 import {DurableObject} from 'cloudflare:workers'
 import {Db,check,host,digest,uid,update,line,name,failure,Problem,webApp,webForLink,webName} from './base.js'
 import {account,allowKey,visibleRoom,roomView,roomPeople,manager} from './accounts.js'
@@ -23,6 +24,7 @@ export class Sala extends DurableObject{
   constructor(ctx,env){
     super(ctx,env)
     this.d=new Db(env)
+    this.pc=computer(ctx,this.d)
     this.tail=Promise.resolve()
     this.waiting=new Map()
     this.local=ctx.storage.sql
@@ -69,11 +71,13 @@ export class Sala extends DurableObject{
   async fetch(req){
     if(req.headers.get('upgrade')?.toLowerCase()!=='websocket')return new Response(null,{status:426})
     const [client,server]=Object.values(new WebSocketPair())
-    this.ctx.acceptWebSocket(server)
+    if(new URL(req.url).pathname==='/pc')this.pc.attach(server)
+    else this.ctx.acceptWebSocket(server)
     return new Response(null,{status:101,webSocket:client})
   }
-  webSocketClose(ws){ws.close(1000,'Fim')}
-  webSocketMessage(ws){ws.close(1008,'Somente leitura')}
+  webSocketClose(ws){this.pc.close(ws);if(ws.readyState<2)ws.close(1000,'Fim')}
+  webSocketError(ws){this.pc.close(ws)}
+  webSocketMessage(ws,data){this.pc.message(ws,data)}
   signal(sala,what){
     for(const ws of this.ctx.getWebSockets()){
       // Never broadcast room IDs, names or account activity across tenants.
@@ -295,6 +299,7 @@ export class Sala extends DurableObject{
   }
   async invoke(id,key,p,who){
     try{
+      if(p.op==='help_command'||p.op==='exec_command')return {body:await this.pc.call(id,key,p)}
       let pause,participant
       const first=await this.turn(async()=>{
         const data=await this.handle(id,key,p,who)

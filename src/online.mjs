@@ -70,7 +70,8 @@ export function watch(cfg,onEvent){
     ws.on('message',data=>{
       try{
         const {sala,what}=JSON.parse(data.toString())
-        if(remote(sala))onEvent(sala,what)
+        if(what==='atualizar')onEvent('','salas')
+        else if(remote(sala))onEvent(sala,what)
       }catch{}
     })
     ws.on('close',()=>{if(!stopped){retry=setTimeout(connect,delay);delay=Math.min(60000,delay*2)}})

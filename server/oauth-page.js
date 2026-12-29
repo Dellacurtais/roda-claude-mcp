@@ -80,6 +80,7 @@ export const authorizePage=(app,github)=>`<!doctype html>
         <li>Ler, buscar e enviar mensagens.</li>
         <li>Comentar e editar tarefas e documentos.</li>
         <li>Ler e enviar arquivos no Drive da sala.</li>
+        <li>Usar a ponte do PC somente se você liberar ações à parte no painel local.</li>
       </ul>
     </div>
     <p id="replaceNotice" hidden class="small" role="status"></p>

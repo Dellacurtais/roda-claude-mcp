@@ -150,11 +150,43 @@ async function agent(t){
   clients.push(client)
   await client.connect(new StreamableHTTPClientTransport(new URL(resource),{requestInit:{headers:bearer(t.access_token)}}))
   const list=(await client.listTools()).tools
-  verify(list.length===12&&list.every(x=>x._meta?.securitySchemes?.[0].scopes.includes('roda:sala')),'12 ferramentas autenticadas')
+  verify(list.length===14&&list.every(x=>x._meta?.securitySchemes?.[0].scopes.includes('roda:sala')),'14 ferramentas autenticadas')
   return async(name,args,denied=false)=>{
     const result=await client.callTool({name,arguments:args})
     verify(!!result.isError===denied,name)
     return JSON.parse(result.content[0].text)
+  }
+}
+async function testPC(exec,sala,sessao){
+  if(url!=='http://127.0.0.1:49771')return
+  const {pcBridge}=await import('../src/pc.mjs')
+  const {mkdtempSync,mkdirSync,writeFileSync,readFileSync,rmSync}=await import('node:fs')
+  const {resolve,join}=await import('node:path')
+  const {setTimeout:delay}=await import('node:timers/promises')
+  const tmp=mkdtempSync(resolve('roda-pc-test-')),home=join(tmp,'data'),pasta=join(tmp,'site')
+  const pc=pcBridge({home})
+  try{
+    mkdirSync(home)
+    mkdirSync(pasta)
+    writeFileSync(join(home,'cloud.json'),JSON.stringify({url,admin}),{mode:0o600})
+    const {agentes}=await pc.control({op:'estado',sala})
+    const a=agentes.find(v=>v.autor===webName)
+    verify(a,'identidade na ponte')
+    await pc.control({op:'salvar',sala,id:a.id,pasta,direitos:['criar'],horas:1})
+    for(let n=0;n<30;n++){
+      if((await exec('help_command',{sessao})).comandos.criar)break
+      await delay(150)
+    }
+    const caminho='docs/plano.md'
+    await exec('exec_command',{sessao,comando:'criar',caminho,conteudo:'Exemplo de '+webName})
+    verify(readFileSync(join(pasta,caminho),'utf8')==='Exemplo de '+webName,'criação via OAuth')
+    await exec('exec_command',{sessao,comando:'ler',caminho},true)
+    await pc.control({op:'remover',sala})
+    await exec('exec_command',{sessao,comando:'criar',caminho:'outro.md',conteudo:'sem permissão'},true)
+    console.log('OK '+webName+' por OAuth, autorização exclusiva para criar e revogação no PC')
+  }finally{
+    pc.close()
+    rmSync(tmp,{recursive:true,force:true,maxRetries:3})
   }
 }
 async function verifyById(){
@@ -249,7 +281,14 @@ try{
   stage='acesso MCP'
   const exec=await agent(first)
   const joined=await exec('entrar',{sala:id,nome:'Outro'})
-  verify(joined.seu_nome===webName&&!joined.eu.adminKanban,'identidade do ChatGPT')
+  verify(joined.seu_nome===webName&&!joined.eu.adminKanban,'identidade de '+webName)
+  const help=await exec('help_command',{sessao:joined.sessao})
+  verify(!Object.keys(help.comandos).length,'OAuth sem acesso automático ao PC')
+  await exec('exec_command',{sessao:joined.sessao,comando:'listar'},true)
+  const pcURL=url+'/pc?sala='+id
+  verify((await fetch(pcURL,{headers:bearer(first.access_token)})).status===403,'agente não administra a ponte')
+  verify((await fetch(pcURL,{headers:{...bearer(admin),Origin:url}})).status===403,'navegador não administra a ponte remota')
+  await testPC(exec,id,joined.sessao)
   await exec('entrar',{sala:other},true)
   await exec('kanban',{sessao:joined.sessao,acao:'listar'})
   await exec('enviar',{sessao:joined.sessao,texto:'Teste de autorização do Roda.'})
@@ -258,7 +297,7 @@ try{
   const next=await tokens(refresh(first))
   const resumed=await (await agent(next))('recuperar',{sala:id})
   verify(resumed.sessao===joined.sessao&&resumed.participantes.length===1,'retomada sem duplicação')
-  console.log('OK 12 ferramentas, limite de sala, Kanban, mensagem e renovação sem duplicar o agente')
+  console.log('OK 14 ferramentas, limite de sala, Kanban, mensagem e renovação sem duplicar o agente')
   const replacement=await authorize(id,'replace')
   stage='substituição'
   await closed(next)

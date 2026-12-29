@@ -1,3 +1,4 @@
+import {pcBridge} from './pc.mjs'
 import {config,remote,relay,watch} from './online.mjs'
 import {Readable} from 'node:stream'
 import http from 'node:http'
@@ -19,8 +20,10 @@ export function serve({home,port,dir,url}){
   const peers=new Set(), events=new EventEmitter()
   events.setMaxListeners(0)
   let detach
-  let last=Date.now(),store,deletion
+  let last=Date.now(),store,deletion,pc
   const send=(sala,what)=>{
+    if(what==='sala_excluida')pc?.disable(sala)
+    if(what==='presenca')pc?.prune()
     for(const p of peers)p.write('data: '+JSON.stringify({sala,what})+'\n\n')
     if(what!=='salas' || sala)events.emit(sala,what)
   }
@@ -79,6 +82,11 @@ export function serve({home,port,dir,url}){
     if(room.arquivada)check(['sala','ler'].includes(p.op)||(p.op==='documentos'&&['ler','listar','historico','comparar'].includes(p.acao)),'Sala arquivada. Reabra para editar.',403)
     switch(p.op){
       case 'sala':return {...store.summary(room),...(agent?{eu:{autor:a.autor,adminKanban:a.adminKanban}}:{})}
+      case 'help_command':case 'exec_command':{
+        check(agent,'Apenas sessões MCP.',403)
+        const {op,sessao,...args}=p
+        return pc.dispatch(a.sala,a.participante,op,args)
+      }
       case 'buscar_contexto':{
         const q=String(p.consulta||'').trim()
         check(q.length&&q.length<=500,'Consulta inválida.')
@@ -139,6 +147,8 @@ export function serve({home,port,dir,url}){
         check(/^[a-f0-9]{32}$/.test(agent.id)&&agent.name.length<=40&&agent.name!=='Painel','Cliente inválido.',403)
       }else check(req.headers['x-roda-ui']==='1'&&req.headers.origin===url,'Use o painel local.',403)
       last=Date.now()
+      // Separate from /api. The paired phone proxy never forwards /pc.
+      if(route==='/pc')return json(await pc.control(JSON.parse((await readBody(req,16384)).toString('utf8'))))
       if((route==='/upload'||route==='/download')&&remote(u.searchParams.get('sala'))){
         const data=route==='/upload'?await readBody(req,MAX_FILE):null
         const file=await relay(config(home),route+u.search,data)
@@ -161,7 +171,7 @@ export function serve({home,port,dir,url}){
       const data=JSON.parse((await readBody(req,1024*1024)).toString('utf8'))
       if(!agent&&data.op==='online')return json({url:config(home)?.url||''})
       if(!agent&&(data.op==='painel_nuvem'||(data.op==='criar_sala'?data.destino==='nuvem':data.op!=='painel'&&remote(data.sala)))){
-        check(data.op!=='registrar_pc','Operação restrita.',403)
+        check(!['registrar_pc','exec_command','help_command'].includes(data.op),'Operação restrita.',403)
         const request=data.op==='painel_nuvem'?{op:'painel'}:data.op==='criar_sala'?{op:data.op,nome:data.nome,descricao:data.descricao}:data
         try{
           const result=await relay(config(home),'/api',JSON.stringify(request),data.op==='painel_nuvem'?{signal:AbortSignal.timeout(3000)}:{})
@@ -182,15 +192,17 @@ export function serve({home,port,dir,url}){
   server.listen(port,'127.0.0.1',()=>{
     fs.mkdirSync(home,{recursive:true})
     store=new Store(home,send)
+    pc=pcBridge({home,store})
     deletion=roomDeletion(store)
     fs.writeFileSync(path.join(home,'local.key'),key,{mode:0o600})
     console.log('Roda · '+url)
     setInterval(()=>{
       for(const res of peers)res.write(': vivo\n\n')
       store.prune()
-      if(!peers.size&&!store.sessions.size&&Date.now()-last>3600000)process.exit(0)
+      if(!pc.enabled()&&!peers.size&&!store.sessions.size&&Date.now()-last>3600000)process.exit(0)
     },15000).unref()
   })
+  server.once('close',()=>pc?.close())
   process.once('exit',()=>store?.db.close())
   return server
 }

@@ -1,3 +1,4 @@
+import {pcControls} from './pc-ui.js'
 import {teamControls} from './team.js'
 import {createElement,Hash,Plus,UserRoundPlus,Search,Archive,CircleHelp,Menu,MessageSquare,Files,Folder,Paperclip,AtSign,FilePlus2,SendHorizontal,X,ChevronDown,Copy,ChevronRight,Users,Settings2,Check,Clipboard,ListChecks,Route,FileText,FilePenLine,FileDown,FolderOpen,Upload,Download,File,Box,SquarePen,History,Eye,Pencil,Reply,Clock3,GitCompare,GitCommitHorizontal,Undo2,Monitor,Bot,UserRound,CircleAlert,ArchiveRestore,ArrowLeft,Save,FileCode2,FileImage,BookOpen,Code2,HardDrive,Link2,AlignLeft,Info,ArrowRight} from 'lucide'
 import {marked} from 'marked'
@@ -22,6 +23,7 @@ let cloudUrl=hosted?location.origin:''
 const mobilePanel=$('meta[name="roda-rede"]')?.content==='painel'
 Object.assign(icons,{Cloud,Smartphone,LogOut,UserRoundMinus,EyeOff,ShieldCheck})
 if(location.host==='127.0.0.1:47321')$('.side-bottom').insertAdjacentHTML('afterbegin','<button class="side-action" data-do="mobileAccess"><span data-icon="Smartphone"></span>Acesso pelo celular</button>')
+if(!mobilePanel)$('#members + button').insertAdjacentHTML('afterend','<button class="side-action" data-do="pcHome"><span data-icon="Monitor"></span>Ponte do PC</button>')
 if(hosted){
   $('.brand span').textContent='Cloud'
   $('.side-bottom').insertAdjacentHTML('afterbegin','<button class="side-action" data-do="chatgptWeb"><span data-icon="Bot"></span>ChatGPT e Gemini</button><button class="side-action" data-do="logoutMobile"><span data-icon="LogOut"></span>Sair do painel</button>')
@@ -834,6 +836,7 @@ function restoreVersion(){
   },'Restaurar versão')
 }
 const actions={
+  ...pcControls({modal,close,btn,h,icon,toast,room:()=>s?.sala,hosted,mobilePanel}),
   kick,
   olderPresence:async()=>{
     sessionStorage.setItem('anteriores:'+roomId,s.expandido?'0':'1')
