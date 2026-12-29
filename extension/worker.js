@@ -5,7 +5,11 @@ const match=new URL(panel).protocol+'//'+new URL(panel).hostname+'/*'
 const ui=chrome.runtime.getURL('popup.html')
 const note={
   ready:'Aguardando seu chamado', busy:'Aguardando a conversa ficar livre',draft:'Há texto ou anexo no editor',
-  missing:'Confira o editor e o botão de envio', changed:'Conversa alterada. Vincule novamente.',
+  approval:'Há uma confirmação pendente na conversa.',
+  missing:'Não encontrei um único editor de mensagem nesta aba.',
+  buttonMissing:'Não encontrei um botão de envio disponível no editor.',
+  insertFailed:'O editor não aceitou o aviso.',
+  changed:'Conversa alterada. Vincule novamente.',
   clicked:'Envio acionado', uncertain:'Confira o envio. Não vou repetir.', expired:'Envio cancelado por segurança',
   encerrado:'Acesso encerrado. Vincule novamente.',intervalo:'Aguardando o intervalo de 3 min',
   limite:'Limite de 4 chamados por hora',agrupando:'Agrupando seus chamados',paused:'Pausado',
@@ -15,7 +19,7 @@ const links=async()=>(await chrome.storage.session.get('links')).links||[]
 async function save(list){
   await chrome.storage.session.set({links:list})
   const active=list.filter(b=>!b.paused)
-  const problem=active.some(b=>['panel','offline','missing','uncertain','expired'].includes(b.state))
+  const problem=active.some(b=>['panel','offline','missing','buttonMissing','insertFailed','uncertain','expired'].includes(b.state))
   await chrome.action.setBadgeBackgroundColor({color:problem?'#b45309':'#6149eb'})
   await chrome.action.setBadgeText({text:problem?'!':active.length?String(active.length):''})
   if(!active.length)await chrome.alarms.clear('roda')
@@ -72,7 +76,7 @@ async function review(b,request){
   const result=await request(data)
   if(result.estado==='vazio'){
     b.cursor=Math.max(b.cursor,result.cursor)
-    return ['clicked','expired','uncertain'].includes(b.state)?b.state:'ready'
+    return ['clicked','expired','uncertain','buttonMissing','insertFailed'].includes(b.state)?b.state:'ready'
   }
   if(result.estado==='encerrado'){b.paused=true;return 'encerrado'}
   if(result.estado!=='pronto'){
@@ -82,7 +86,7 @@ async function review(b,request){
   const state=await chat(b,'probe')
   if(state==='changed')b.paused=true
   if(state!=='ready'||stopping.has(b.id)){
-    if(state==='busy'||state==='draft')later(15000)
+    if(['busy','draft','approval'].includes(state))later(15000)
     return state
   }
   const out=await request({...data,reservar:result.evento})
@@ -132,7 +136,7 @@ async function control(msg){
     if(!agent||!documentId)throw Error('A sessão mudou. Abra a extensão novamente.')
     const b={...tab,...agent,doc:documentId,id:crypto.randomUUID(),paused:false}
     b.state=await chat(b,'probe')
-    if(!['ready','busy','draft'].includes(b.state))throw Error(note[b.state]||note.missing)
+    if(!['ready','busy','draft','approval'].includes(b.state))throw Error(note[b.state]||note.missing)
     await save([...list,b])
     return {}
   }

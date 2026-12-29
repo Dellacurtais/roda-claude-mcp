@@ -4,7 +4,7 @@ import {conversation,promptFor} from './common.js'
 // It receives no message bodies, names from chat, credentials or executable text.
 const controls={
   gemini:{
-    input:'rich-textarea .ql-editor[contenteditable=true], .input-area .ql-editor[contenteditable=true], [data-test-id="chat-input"][contenteditable=true]',
+    input:'form [data-test-id="prompt-input"][role="textbox"][contenteditable=true], rich-textarea .ql-editor[contenteditable=true], .input-area .ql-editor[contenteditable=true], [data-test-id="chat-input"][contenteditable=true]',
     send:'button.send-button, button[data-test-id="send-button"]',
     busy:'button.stop-button, button[data-test-id="stop-button"], .response-container.streaming',
     scope:'input-area-v2,input-area,.input-area-container,.input-area'
@@ -29,6 +29,8 @@ const text=el=>el instanceof HTMLTextAreaElement?el.value:el.textContent
 const label=el=>(el.getAttribute('aria-label')||el.getAttribute('title')||'').trim()
 const sendLabel=/^(send( message| prompt)?|enviar( mensagem| comando| prompt)?)$/i
 const stopLabel=/^(stop|cancel response|parar|interromper|cancelar resposta)(\s|$)/i
+const approvalLabel=/^(allow|approve|confirm|always allow|autorizar|permitir|aprovar|confirmar|sempre permitir)( |$)/i
+const approvalCard='[data-test-id="confirmation-action-card"]'
 const unsafe='[role=dialog],[role=alertdialog],dialog[open],[aria-modal=true],[data-testid="approval-request"],[data-testid="tool-approval"],[data-testid="confirmation-dialog"]'
 const files='[data-testid*="attachment"],[data-testid*="file-pill"],[data-testid*="file-upload-preview"],file-preview,upload-preview,[data-testid*="reply-preview"],[data-testid="quote-preview"],[aria-label^="Remove file"],[aria-label^="Remover arquivo"],[aria-label^="Remove attachment"],[aria-label^="Remover anexo"],[aria-label^="Remove image"],[aria-label^="Remover imagem"]'
 function inspect(path,expected=''){
@@ -40,17 +42,23 @@ function inspect(path,expected=''){
   if(inputs.length!==1)return {state:'missing'}
   const input=inputs[0]
   if(input.matches(':disabled,[readonly],[aria-disabled=true]')||input.closest('[aria-busy=true]'))return {state:'busy'}
-  const scope=input.closest(rule.scope)||input.parentElement?.parentElement||input
-  if(text(input)!==expected||input.querySelector('img,a,button,video,audio,[contenteditable=false]')||
-    all(files,scope).length||[...document.querySelectorAll('input[type=file]')].some(el=>el.files?.length)||
-    all('button').some(b=>/^(allow|approve|confirm|always allow|autorizar|permitir|aprovar|confirmar|sempre permitir)( |$)/i.test(label(b)||b.textContent.trim())))return {state:'draft'}
+  const form=input.closest('form')
+  const scope=form||input.closest(rule.scope)||input.parentElement?.parentElement||input
+  // Gemini keeps disabled consent buttons in the history of earlier turns.
+  // An actionable confirmation anywhere on the page still blocks delivery.
+  if(all('button:enabled:not([aria-disabled=true])').some(b=>b.closest(approvalCard)||
+    approvalLabel.test(label(b)||b.textContent.trim())))return {state:'approval'}
+  if(input.querySelector('img,a,button,video,audio,[contenteditable=false]')||
+    all(files,scope).length||[...document.querySelectorAll('input[type=file]')].some(el=>el.files?.length))return {state:'draft'}
+  if(expected&&!text(input))return {state:'waiting'}
+  if(text(input)!==expected)return {state:'draft'}
   if(!expected)return {state:'ready',input}
-  const sends=all('button').filter(b=>b.matches(rule.send)||sendLabel.test(label(b)))
+  const sends=all('button',form||document).filter(b=>(!form||b.form===form)&&(b.matches(rule.send)||sendLabel.test(label(b))))
   // A recognized send control must be unique, belong to this composer and
   // never turn into a stop/approval/microphone button during the hand-off.
   const send=sends[0]
   if(sends.length!==1||send.disabled||send.matches('[aria-disabled=true]')||
-    (label(send)&&!sendLabel.test(label(send)))||send.closest(unsafe)||
+    (label(send)&&!sendLabel.test(label(send)))||send.closest(unsafe+','+approvalCard)||
     (!scope.contains(send)&&!input.parentElement?.parentElement?.parentElement?.parentElement?.contains(send)))return {state:'waiting'}
   return {state:'ready',input,send}
 }
@@ -60,7 +68,11 @@ function change(input,value){
     input.dispatchEvent(new InputEvent('input',{bubbles:true,data:value,inputType:'insertText'}))
   }else{
     const range=document.createRange()
-    range.selectNodeContents(input)
+    // Lexical keeps the caret in its empty paragraph. Replacing that node
+    // directly can leave the visible text out of sync with the editor.
+    const paragraph=value&&input.matches('[data-lexical-editor="true"]')&&input.querySelector(':scope > p:only-child')
+    range.selectNodeContents(paragraph||input)
+    if(paragraph)range.collapse(true)
     const selection=getSelection()
     selection.removeAllRanges()
     selection.addRange(range)
@@ -91,7 +103,7 @@ function attach(){
       if(interactions!==before||inspect(m.path).input!==input)return 'draft'
       change(input,message)
       // Background tabs can throttle timers. Never click a delayed stale button.
-      for(let i=0;i<10;i++){
+      for(let i=0;i<30;i++){
         await new Promise(resolve=>setTimeout(resolve,100))
         if(interactions!==before||Date.now()>m.until)return 'expired'
         const now=inspect(m.path,message)
@@ -102,7 +114,7 @@ function attach(){
         await new Promise(resolve=>setTimeout(resolve,300))
         return !input.isConnected||!text(input)?'clicked':'uncertain'
       }
-      return 'missing'
+      return text(input)===message?'buttonMissing':'insertFailed'
     }finally{
       if(!clicked&&before===interactions&&input.isConnected&&text(input)===message&&conversation(location.href)?.path===m.path){
         change(input,'')

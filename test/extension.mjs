@@ -26,9 +26,15 @@ assert.equal(rate([0,200000,400000,600000],3550000).estado,'limite')
 assert.deepEqual(rate([0],3600000),{recent:[]})
 console.log('OK origens, formatos de conversa, aviso fixo, intervalo e limite por hora')
 
+const legacy=process.argv.includes('--legacy')
 const users=[
   ['Gemini','gemini-por-id','https://gemini.google.com/app/bca1234acabdefaa',
-    '<div class="input-area"><rich-textarea><div contenteditable="true" class="ql-editor"><p><br></p></div></rich-textarea><button class="send-button" aria-label="Enviar mensagem">↑</button></div>'],
+    legacy?'<div class="input-area"><rich-textarea><div contenteditable="true" class="ql-editor"><p><br></p></div></rich-textarea><button class="send-button" aria-label="Enviar mensagem">↑</button></div>':
+    `<section data-test-id="confirmation-action-card"><button disabled aria-disabled="true" aria-label="Permitir uma vez">Permitir uma vez</button><button disabled aria-disabled="true" aria-label="Sempre permitir">Sempre permitir</button></section>
+     <button aria-label="Enviar mensagem" onclick="sent.push('fora do formulário')">Outro envio</button>
+     <form><div><div><div><div><div data-test-id="prompt-input" data-lexical-editor="true" aria-label="Peça ao Gemini" role="textbox" contenteditable="true"><p><br></p></div></div></div></div></div>
+     <button type="button" aria-label="Ditar" onclick="sent.push('microfone')">Mic</button>
+     <button type="submit" data-test-id="send-button" aria-label="Enviar mensagem" hidden>↑</button></form>`],
   ['ChatGPT','web-por-id','https://chatgpt.com/c/35b928fb-9201-4a2e-aa40-d45893d97736',
     '<form><div contenteditable="true" id="prompt-textarea" class="ProseMirror"><p><br></p></div><button type="button" data-testid="send-button" aria-label="Send prompt">↑</button></form>'],
   ['Claude','claude-por-id','https://claude.ai/chat/c5b928fb-9201-4a2e-aa40-d45893d97736',
@@ -99,10 +105,18 @@ try{
     if(fake)return route.fulfill({contentType:'text/html; charset=utf-8',body:'<!doctype html><body>'+fake[3]+`
       <script>
       window.sent=[]
-      const editor=document.querySelector('[contenteditable]'),button=document.querySelector('button')
+      const editor=document.querySelector('[contenteditable]'),button=document.querySelector('[data-test-id="send-button"]')||document.querySelector('button')
+      const mic=document.querySelector('[aria-label="Ditar"]')
       button.disabled=true
-      editor.oninput=()=>{button.disabled=!editor.textContent}
-      button.onclick=()=>{sent.push(editor.textContent);editor.textContent='';button.disabled=true}
+      editor.oninput=()=>{
+        if(mic){
+          if(!editor.querySelector('p'))return
+          mic.hidden=!!editor.textContent
+          button.hidden=!mic.hidden
+        }
+        button.disabled=!editor.textContent
+      }
+      button.onclick=e=>{e.preventDefault();sent.push(editor.textContent);editor.textContent='';button.disabled=true}
       </script>`})
     if(u.protocol==='chrome-extension:')return route.continue()
     external.push(u.hostname)
@@ -145,6 +159,7 @@ try{
   await popup.mouse.move(1,1)
   if(process.env.RODA_SHOTS)await popup.locator('body').screenshot({path:resolve(process.env.RODA_SHOTS,'conversas.png')})
   const [gemini,chatgpt,claude]=pages
+  assert.equal((await state())[0].state,'ready')
   await chatgpt.evaluate(()=>{editor.textContent='Meu rascunho'})
   await claude.evaluate(()=>document.body.insertAdjacentHTML('beforeend','<button data-testid="stop-button">Stop</button>'))
   const first=await post('@Gemini-Web @ChatGPT-Web aviso humano: dado que nunca vai para o editor')
@@ -152,6 +167,7 @@ try{
   const card=await api('kanban',{acao:'criar',atividade:'Revisar',responsavel:'Claude-Web',base:0})
   await eventually(async()=>(await sent(gemini)).length===1,'Gemini livre',13000)
   assert.deepEqual(await sent(gemini),[promptFor(sala,first.id)])
+  console.log('OK envio único no Gemini',legacy?'Quill':'prompt-input com microfone e outro envio fora do formulário')
   assert.deepEqual(await sent(chatgpt),[])
   assert.equal(await chatgpt.evaluate(()=>editor.textContent),'Meu rascunho')
   assert.deepEqual(await sent(claude),[])
@@ -163,6 +179,11 @@ try{
   assert.deepEqual(await sent(claude),[promptFor(sala,events.mensagens.find(m=>m.ref===card.id).id)])
   assert.deepEqual(await sent(chatgpt),[])
   await chatgpt.evaluate(()=>document.querySelector('[role=dialog]').remove())
+  await chatgpt.evaluate(()=>document.body.insertAdjacentHTML('beforeend','<button aria-label="Permitir uma vez" onclick="sent.push(1)">Permitir uma vez</button>'))
+  await post('Pedido de aprovação pendente')
+  await eventually(async()=>(await state())[1]?.state==='approval','pedido ativo')
+  assert.deepEqual(await sent(chatgpt),[])
+  await chatgpt.evaluate(()=>document.querySelector('[aria-label="Permitir uma vez"]').remove())
   await post('Pode verificar a fila')
   await eventually(async()=>(await sent(chatgpt)).length===1,'ChatGPT sem rascunho')
   assert.deepEqual(await sent(chatgpt),[promptFor(sala,first.id)])

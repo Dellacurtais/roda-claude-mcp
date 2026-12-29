@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Roda Despertar",
-  "version": "1.0.0",
+  "version": "1.0.2",
   "minimum_chrome_version": "120",
   "description": "Vincule uma conversa do Gemini, ChatGPT ou Claude a uma sala do Roda Cloud. Só suas menções e atribuições chamam o agente.",
   "permissions": ["activeTab", "scripting", "storage", "alarms"],
