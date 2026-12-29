@@ -1,18 +1,22 @@
 // Host controls for browser OAuth connections and GitHub invitations.
 export function teamControls({call,modal,close,h,btn,toast,copy,date}){
   async function chatgptWeb(){
-    const [chatgpt,gemini]=await Promise.all(['chatgpt','gemini'].map(app=>call('conexao_web',{app},null)))
+    const [chatgpt,gemini,claude]=await Promise.all(['chatgpt','gemini','claude'].map(app=>call('conexao_web',{app},null)))
     const connection=({porId},name,action)=>`<div class="cloud-key"><div><b>${name}</b><small>${porId?'Por ID · '+date(porId):'Sem conexão por ID'}</small></div>
       ${porId?btn(action,'ShieldCheck','Revogar','btn',String(porId)):''}</div>`
-    modal('ChatGPT e Gemini',`<p>Adicione o endereço abaixo como servidor MCP com OAuth. Deixe o ID e a chave secreta do cliente em branco.</p>
+    modal('Agentes web',`<p>Adicione o endereço abaixo como servidor MCP com OAuth. Deixe o ID e a chave secreta do cliente em branco. No Claude, use o registro automático (DCR).</p>
       <label>Endereço MCP<input readonly value="${h(location.origin)}/mcp"></label>
       ${btn('copyWebURL','Copy','Copiar endereço','btn full')}
       ${connection(chatgpt,'ChatGPT Web','revokeWeb')}
       ${connection(gemini,'Gemini','revokeGemini')}
+      ${connection(claude,'Claude Web','revokeClaude')}
+      ${document.querySelector('meta[name=roda-extensao]')?.content===location.origin?`
+        <a href="/Roda-Despertar.zip" download class="btn full">Baixar Roda Despertar para Chrome</a>
+        <p class="fine">Extraia o ZIP. Em <b>chrome://extensions</b> ative o modo do desenvolvedor e carregue a pasta sem compactação. Com o agente na sala, abra a extensão na conversa dele e vincule a sala. Deixe as duas abas abertas.</p>`:''}
       <p class="fine">Escolha <b>Entrar por ID</b> para usar uma conexão nas salas que sua conta pode acessar. Para bloquear um agente ou revogar uma conexão exclusiva, abra Convidar → Gerenciar chaves MCP na sala.</p>`)
   }
   function revokeWeb(data,app='chatgpt'){
-    modal('Revogar entrada por ID?',`<p>Seu ${app==='gemini'?'Gemini':'ChatGPT Web'} perderá o acesso por ID a todas as salas. As outras conexões e o histórico permanecem.</p>`,async()=>{
+    modal('Revogar entrada por ID?',`<p>Seu ${app==='gemini'?'Gemini':app==='claude'?'Claude Web':'ChatGPT Web'} perderá o acesso por ID a todas as salas. As outras conexões e o histórico permanecem.</p>`,async()=>{
       await call('revogar_web',{data:Number(data),app},null)
       close()
       toast('Entrada por ID revogada')
@@ -99,7 +103,7 @@ export function teamControls({call,modal,close,h,btn,toast,copy,date}){
       await manage(target)
     },'Retirar acesso')
   }
-  return {chatgptWeb,checkPerson,lookupGithub,resumeLookup,revokeWeb:id=>revokeWeb(id,'chatgpt'),revokeGemini:id=>revokeWeb(id,'gemini'),removePerson,
+  return {chatgptWeb,checkPerson,lookupGithub,resumeLookup,revokeWeb:id=>revokeWeb(id,'chatgpt'),revokeGemini:id=>revokeWeb(id,'gemini'),revokeClaude:id=>revokeWeb(id,'claude'),removePerson,
     manageTeam:()=>manage('equipe'),invitePerson:id=>manage(id),
     copyTeamLink:async(id,el)=>{await copy(location.origin+'/'+(id==='equipe'?'':'?sala='+encodeURIComponent(id)));el.textContent='Link copiado'},
     copyWebURL:async()=>{await copy(location.origin+'/mcp');close();toast('Endereço MCP copiado')}}

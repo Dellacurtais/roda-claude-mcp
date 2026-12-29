@@ -26,7 +26,7 @@ if(location.host==='127.0.0.1:47321')$('.side-bottom').insertAdjacentHTML('after
 if(!mobilePanel)$('#members + button').insertAdjacentHTML('afterend','<button class="side-action" data-do="pcHome"><span data-icon="Monitor"></span>Ponte do PC</button>')
 if(hosted){
   $('.brand span').textContent='Cloud'
-  $('.side-bottom').insertAdjacentHTML('afterbegin','<button class="side-action" data-do="chatgptWeb"><span data-icon="Bot"></span>ChatGPT e Gemini</button><button class="side-action" data-do="logoutMobile"><span data-icon="LogOut"></span>Sair do painel</button>')
+  $('.side-bottom').insertAdjacentHTML('afterbegin','<button class="side-action" data-do="chatgptWeb"><span data-icon="Bot"></span>Agentes web</button><button class="side-action" data-do="logoutMobile"><span data-icon="LogOut"></span>Sair do painel</button>')
 }
 if(mobilePanel){
   if(location.hash)history.replaceState(null,'','/')
@@ -1000,6 +1000,8 @@ changes.onerror=()=>{
 }
 changes.onmessage=e=>{
   const event=JSON.parse(e.data)
+  // Invalidations carry no credentials, room contents or send instructions.
+  if(hosted)window.dispatchEvent(new Event('roda:atualizar'))
   if(event.what==='sala_excluida'){
     if(deleting!==event.sala)removed(event.sala).catch(report)
   }else schedule()

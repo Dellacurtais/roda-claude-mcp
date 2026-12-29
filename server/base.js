@@ -5,15 +5,18 @@ export const uid=(n=8)=>randomBytes(n).toString('hex')
 // validated OAuth callback or a host action selects a provider.
 const chatgpt={app:'chatgpt',title:'ChatGPT',name:'ChatGPT-Web',id:'web-por-id',prefix:'web-'}
 const gemini={app:'gemini',title:'Gemini',name:'Gemini-Web',id:'gemini-por-id',prefix:'gemini-'}
+const claude={app:'claude',title:'Claude',name:'Claude-Web',id:'claude-por-id',prefix:'claude-'}
+const providers=[chatgpt,gemini,claude]
 export function webApp(app='chatgpt',who='principal'){
-  const info=app==='chatgpt'?chatgpt:app==='gemini'?gemini:null
+  const info=providers.find(p=>p.app===app)??null
   if(!info||who==='principal')return info
   const suffix='~'+who
   return {...info,id:info.id+suffix,prefix:info.prefix+suffix+'-'}
 }
 export function webForLink(id){
   const [base,who]=String(id).split('~')
-  return base===chatgpt.id?webApp('chatgpt',who):base===gemini.id?webApp('gemini',who):null
+  const info=providers.find(p=>p.id===base)
+  return info?webApp(info.app,who):null
 }
 export const webName=(provider,u)=>u.id==='principal'?provider.name:
   provider.title+'-'+u.login.slice(0,15)+'-'+u.id.slice(0,6)

@@ -1,4 +1,5 @@
 import {computer} from './pc.js'
+import {webWake} from './web-wake.js'
 import {DurableObject} from 'cloudflare:workers'
 import {Db,check,host,digest,uid,update,line,name,failure,Problem,webApp,webForLink,webName} from './base.js'
 import {account,allowKey,visibleRoom,roomView,roomPeople,manager} from './accounts.js'
@@ -29,6 +30,7 @@ export class Sala extends DurableObject{
     this.waiting=new Map()
     this.local=ctx.storage.sql
     this.local.exec('CREATE TABLE IF NOT EXISTS confirmacao(hash TEXT PRIMARY KEY,seq INTEGER,ate INTEGER)')
+    this.local.exec('CREATE TABLE IF NOT EXISTS despertar_web(destino TEXT PRIMARY KEY,evento INTEGER NOT NULL,horas TEXT NOT NULL)')
   }
   // Only the per-room mutation/read phase is serialized. Never hold a turn
   // during long polling, AI inference, file streaming or a WebSocket lifetime.
@@ -209,10 +211,10 @@ export class Sala extends DurableObject{
       return {chave,nome}
     }
     if(p.op==='chaves')return d.all(`SELECT k.id,k.nome,k.data,a.autor,a.expulso,k.sala IS NULL dispositivo,
-      (k.id LIKE 'web-por-id%' OR k.id LIKE 'gemini-por-id%') porId
+      (k.id LIKE 'web-por-id%' OR k.id LIKE 'gemini-por-id%' OR k.id LIKE 'claude-por-id%') porId
       FROM acessos k LEFT JOIN agentes a ON a.acesso=k.id AND a.sala=?
-      WHERE (k.sala=? OR (k.sala IS NULL AND (a.sala=? OR k.id IN (?,?)))) AND (k.conta=? OR ?=1)`,
-      id,id,id,webApp('chatgpt',viewer.id).id,webApp('gemini',viewer.id).id,viewer.id,Number(manager(viewer,r)))
+      WHERE (k.sala=? OR (k.sala IS NULL AND (a.sala=? OR k.id IN (?,?,?)))) AND (k.conta=? OR ?=1)`,
+      id,id,id,webApp('chatgpt',viewer.id).id,webApp('gemini',viewer.id).id,webApp('claude',viewer.id).id,viewer.id,Number(manager(viewer,r)))
     if(p.op==='revogar'){
       const row=await d.one('SELECT sala,conta,nome FROM acessos WHERE id=? AND (sala=? OR sala IS NULL)',String(p.id),id)
       check(row,'Chave inválida.')
@@ -263,6 +265,10 @@ export class Sala extends DurableObject{
     const d=this.d,viewer=key===null?await account(d,who):null
     const r=key===null?viewer&&await visibleRoom(d,id,viewer):await d.one('SELECT * FROM salas WHERE id=?',id)
     check(r,'Sala não encontrada.',404)
+    if(p.op==='despertar_web'){
+      check(viewer,'Use o painel.',403)
+      return webWake(d,this.local,this.waiting,viewer,p)
+    }
     const a=key===null?{...host(id),viewer,autor:viewer.login,adminKanban:manager(viewer,r)}:await this.agent(r,key,p)
     if(viewer&&!manager(viewer,r))check(['sala','ler','enviar','acompanhar','kanban','documentos','drive','upload','buscar_contexto','chaves','revogar'].includes(p.op),'Apenas o responsável gerencia a sala.',403)
     if(!a.host&&['entrar','recuperar'].includes(p.op)){

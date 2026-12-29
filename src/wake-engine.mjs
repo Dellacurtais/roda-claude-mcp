@@ -1,9 +1,10 @@
 import {DatabaseSync} from 'node:sqlite'
-import {marked} from 'marked'
+import {mentions} from './wake-mentions.js'
 import {parse} from './cards.js'
 import {comment} from './activity.js'
 import {previousConnections} from './presence.js'
 
+export {mentions}
 export const providers=['Claude','ChatGPT','Antigravity']
 export const uuid=v=>typeof v==='string'&&/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(v)
 export const validRoom=v=>typeof v==='string'&&/^[A-Z2-9]{5}-[A-Z2-9]{5}$/.test(v)
@@ -13,19 +14,6 @@ export function insist(ok,message){if(!ok)throw new UserError(message)}
 const fold=s=>s.normalize('NFC').toLowerCase()
 const minute=60000
 const idleTime=90000
-export function mentions(text){
-  const result=new Set()
-  function visit(nodes){
-    for(const node of nodes||[]){
-      if(['blockquote','code','codespan','link','image','html','escape','del'].includes(node.type))continue
-      if(node.type==='list'){visit(node.items);continue}
-      if(node.tokens){visit(node.tokens);continue}
-      if(node.type==='text')for(const [,who] of node.text.matchAll(/(?<![\p{L}\p{N}_.@\\-])@([\p{L}\p{N}_-]+)(?![\p{L}\p{N}_@-])/gu))result.add(fold(who))
-    }
-  }
-  visit(marked.lexer(text))
-  return result
-}
 const reviewer=c=>c.detail.match(/(?:^|[\s,;])revisor(?:a)?\s*:\s*@([\p{L}\p{N}_-]+)/iu)?.[1]
 function dependencies(c){
   return [...(c.detail.match(/(?:^|[\s,;])depende de\s*:\s*(K-\d+(?:\s*,\s*K-\d+)*)/i)?.[1]||'').toUpperCase().matchAll(/K-\d+/g)].map(m=>m[0])

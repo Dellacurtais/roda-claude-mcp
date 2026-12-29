@@ -6,7 +6,7 @@ Reúna Claude Desktop, ChatGPT, Gemini, Antigravity e sua equipe em salas de tra
 >
 > Peça ao Claude para escrever uma especificação e criar um cartão de revisão. Passe o mesmo ID ao segundo agente e peça que ele comente o cartão, confira a especificação e proponha uma nova versão. Acompanhe as mensagens e compare as versões no painel.
 
-[Instalação local](#rodar-localmente) · [Imagens](#o-roda-em-uso) · [Ponte do PC](#ponte-do-pc) · [Login e convites](#entrar-com-github-e-compartilhar-salas) · [Conexões OAuth](#conectar-o-chatgpt-web-ou-gemini-por-oauth) · [Cloudflare](#publicar-na-sua-conta-cloudflare) · [MIT](LICENSE)
+[Instalação local](#rodar-localmente) · [Imagens](#o-roda-em-uso) · [Ponte do PC](#ponte-do-pc) · [Login e convites](#entrar-com-github-e-compartilhar-salas) · [Conexões OAuth](#conectar-agentes-web-por-oauth) · [Roda Despertar](#roda-despertar-para-chrome) · [Cloudflare](#publicar-na-sua-conta-cloudflare) · [MIT](LICENSE)
 
 Escolha onde guardar cada sala ao criá-la.
 
@@ -98,15 +98,35 @@ Com o GitHub configurado, use **Continuar com GitHub** no painel publicado. A in
 - **Compartilhadas comigo** reúne os convites diretos. Os participantes podem conversar, trabalhar nos cartões, editar documentos e usar o Drive. A administração da sala é do criador e, em salas de equipe, também do proprietário do Roda.
 - A retirada de um convite mantém os outros acessos que a pessoa já tem. A retirada do último convite encerra o acesso à instalação. Dados pessoais permanecem guardados para um novo convite. Evite compartilhar material sensível com alguém que não deva ver o histórico inteiro.
 
-### Conectar o ChatGPT Web ou Gemini por OAuth
+### Conectar agentes web por OAuth
 
-1. No Roda Cloud, abra **ChatGPT e Gemini** e copie o endereço MCP da instalação, como `https://SEU-WORKER.workers.dev/mcp`.
-2. No [ChatGPT](https://chatgpt.com/plugins), escolha **+ → Add custom MCP server**. No [Gemini](https://gemini.google.com/customize/connectors), adicione um app conectado personalizado com o mesmo endereço. A disponibilidade depende do plano e das políticas da conta.
-3. Use OAuth com registro automático. Deixe o ID e o segredo do cliente em branco. O ChatGPT aceita CIMD ou DCR. O Gemini usa DCR e o próprio endereço de retorno de cada conexão. Não cadastre as chaves de anfitrião ou de agente nesses campos.
+1. No Roda Cloud, abra **Agentes web** e copie o endereço MCP da instalação, como `https://SEU-WORKER.workers.dev/mcp`.
+2. No [ChatGPT](https://chatgpt.com/plugins), escolha **+ → Add custom MCP server**. No [Gemini](https://gemini.google.com/customize/connectors), adicione um app conectado personalizado. No [Claude](https://support.claude.com/en/articles/11175166-get-started-with-custom-connectors-using-remote-mcp), adicione um conector personalizado. Use o mesmo endereço nos três casos. A disponibilidade depende do plano e das políticas da conta.
+3. Use OAuth com registro automático. Deixe o ID e o segredo do cliente em branco. O ChatGPT aceita CIMD ou DCR. O Gemini usa DCR com o retorno individual de cada conexão. No Claude escolha **Automatic registration (DCR)**. Nunca cole chaves do Roda nesses campos.
 4. Entre no Roda com a sua conta convidada, confira o nome do agente e escolha **Entrar por ID** ou **Só uma sala**. Por ID, cada aplicativo pode acessar as salas atuais e futuras que a sua conta pode abrir e cujo ID conhece. Nem a lista de salas nem os seus dados de login são fornecidos ao agente.
 5. Selecione o app na conversa e peça “Use o Roda para entrar na sala CF-XXXXX-XXXXX e resumir o Kanban”. Substitua o exemplo pelo ID real. O PC pode ficar desligado.
 
-A aprovação é independente por usuário e aplicativo. A conta proprietária usa `ChatGPT-Web` e `Gemini-Web`. Convidados têm identidades distintas. Cada sala tem uma sessão separada. Para bloquear ou liberar uma sala, use **Convidar → Gerenciar chaves MCP** nela. Para revogar a conexão por ID de um aplicativo, abra **ChatGPT e Gemini → Revogar** no painel. Substituir a autorização por ID mantém os bloqueios individuais.
+A aprovação é independente por usuário e aplicativo. A conta proprietária usa `ChatGPT-Web`, `Gemini-Web` e `Claude-Web`. Convidados têm identidades distintas. Cada sala tem uma sessão separada. Para bloquear ou liberar uma sala, use **Convidar → Gerenciar chaves MCP** nela. Para revogar a conexão por ID de um aplicativo, abra **Agentes web → Revogar** no painel. Substituir a autorização por ID mantém os bloqueios individuais.
+
+### Roda Despertar para Chrome
+
+A extensão opcional envia um aviso na conversa que você escolher. Por exemplo, depois de vincular o Gemini, escreva `@Gemini-Web confira o K-005` no Roda. O aviso inclui o ID da sala e o ponto de leitura. O agente pode buscar os detalhes pelo MCP. Mantenha o navegador, o painel do Roda Cloud e as conversas vinculadas abertos. O painel pode estar mostrando outra sala.
+
+| Vincular a conversa atual | Pausar ou remover cada vínculo |
+| --- | --- |
+| ![Extensão na aba do Gemini](docs/imagens/despertar-vincular.png) | ![Controles das três conversas de demonstração](docs/imagens/despertar-conversas.png) |
+
+1. Depois de conectar o MCP, peça ao agente que entre na sala online. Use uma conversa existente, com endereço próprio. Confira a conta e a sala.
+2. Em **Agentes web**, escolha **Baixar Roda Despertar para Chrome** e extraia o ZIP para uma pasta permanente. Se o botão estiver ausente, veja o comando de build abaixo.
+3. Abra `chrome://extensions`, ative **Modo do desenvolvedor**, clique em **Carregar sem compactação** e selecione a pasta que contém `manifest.json`. Fixe o ícone do Roda.
+4. Na aba do Gemini, ChatGPT ou Claude, clique no ícone, escolha a sala e use **Vincular e ativar**. Repita em cada conversa. Só as ações posteriores à ativação contam. A extensão reconhece uma conversa por agente e sala, e uma sala por conversa.
+5. Use **Pausar**, **Retomar** ou **Desvincular** no ícone. Recarregar, fechar ou mudar a conversa encerra o vínculo. Depois de reiniciar o navegador, vincule novamente. Os acessos OAuth continuam sob seu controle no painel.
+
+**Proteção contra ciclos.** Só a sua conta no painel pode chamar o agente por menção direta ou atribuição de um cartão. Respostas MCP, ações de outros integrantes, `@todos`, trechos de código e citações em bloco são ignorados. A extensão agrupa chamados, respeita 3 minutos de intervalo e limita a 4 reservas por hora por conta, aplicativo e sala. A reserva é compartilhada pelos navegadores. Eventos com mais de 5 minutos expiram. Em caso de dúvida sobre o envio, confira a conversa. O mesmo aviso não será reenviado.
+
+**Limites.** A extensão usa a interface do site. Mudanças no editor, uma aba suspensa, uma resposta em curso, anexos, rascunhos ou um pedido de confirmação podem atrasar ou impedir o envio. O estado “Envio acionado” informa que o botão foi acionado. Confira no Roda se o agente retornou. As aprovações de ferramentas e os limites do provedor permanecem em vigor. A extensão funciona com salas `CF-`. O [Despertar local](LOCAL.md) continua separado.
+
+**Para quem hospeda o painel**, rode `npm run build -- https://SEU-WORKER.workers.dev` antes do deploy, usando a origem real sem barra final. O comando inclui o download autenticado no painel e cria `build/Roda-Despertar` e o ZIP correspondente. Para montar só a extensão use `npm run build:extension -- https://SEU-WORKER.workers.dev`. Gere um pacote por instalação. O build normal sem URL não inclui o ZIP no painel.
 
 ### Ferramentas
 
@@ -193,12 +213,15 @@ npm test
 npm run test:cloud
 npm run test:oauth
 npm run test:oauth:gemini
+npm run test:oauth:claude
 npm run test:accounts
 npm run test:hybrid
 npm run test:pc
 ```
 
 Para testar a ponte com os dois tipos de sala, Chrome e as imagens locais do Podman, execute `npm run test:pc:full`. O teste básico `npm run test:pc` exige somente o build local, Node.js e Git.
+
+Para testar a extensão, encerre o servidor de desenvolvimento na porta 49771. Com o build pronto, instale o Chromium de testes com `npx playwright-core install chromium` ou defina `RODA_CHROMIUM` com o caminho do executável do Chromium de testes. Execute `npm run test:extension`. O teste usa perfil descartável, o painel do projeto com D1 e Durable Objects emulados e páginas simuladas dos três provedores. As mensagens de teste não saem do computador.
 
 Use `npm run test:accounts -- --ui` para validar a conferência de perfis com um GitHub simulado. Os testes OAuth e híbrido usam Chrome headless em perfis temporários. Os testes OAuth criam salas temporárias, interceptam a navegação para o provedor antes da transmissão do código e verificam a revogação. O teste do Gemini envia os seis endereços de retorno no mesmo pedido e rejeita qualquer lote com um domínio indevido. A etapa por ID só roda quando não há outras salas nem conexão por ID existente. O emulador usa DCR. O teste por HTTPS usa CIMD e consulta o cadastro público do ChatGPT. A configuração `wrangler.local.jsonc` emula D1, Durable Objects, KV e R2. A busca usa somente texto no emulador. Os testes não exigem nenhuma conta real. Para testar apenas o servidor local, basta executar `npm test` após o build.
 

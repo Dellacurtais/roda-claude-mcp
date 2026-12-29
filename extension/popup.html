@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Roda Despertar</title>
+  <link href="popup.css" rel="stylesheet">
+  <script src="popup.js" defer></script>
+</head>
+<body>
+  <header><img src="mark.svg" width="29" alt=""><h1>Roda <span>Despertar</span></h1>
+    <a id="panel" href="#" target="_blank" rel="noreferrer">Abrir painel ↗</a></header>
+  <main>
+    <section id="setup" hidden>
+      <h2 id="title"></h2>
+      <p id="tip"></p>
+      <form hidden>
+        <label for="room">Sala do Roda <span id="user"></span></label>
+        <select id="room" required></select>
+        <p id="consent"></p>
+        <button class="primary">Vincular e ativar</button>
+      </form>
+    </section>
+    <p id="alert" role="alert" hidden></p>
+    <section>
+      <h2 class="eyebrow">Conversas vinculadas <span id="count">0</span></h2>
+      <div id="list"></div>
+    </section>
+    <details>
+      <summary>Quando o Roda envia um aviso?</summary>
+      <p>Só quando você mencionar o agente diretamente ou atribuir um cartão a ele. Mensagens de agentes e @todos são ignorados.</p>
+      <p>O aviso pede uma leitura do MCP e inclui o ID da sala e o número do evento. Não copia o texto do chat. A extensão não confirma ferramentas nem substitui rascunhos.</p>
+      <p>Aguarda pelo menos 3 min entre chamados e limita a 4 por hora por agente e sala. Chamados pendentes expiram em 5 min. Reservas sem confirmação não são repetidas.</p>
+      <p>Deixe o painel conectado e as abas abertas. Fechar, recarregar ou trocar a conversa encerra o vínculo. Ao retomar, só novas ações contam.</p>
+    </details>
+  </main>
+</body></html>

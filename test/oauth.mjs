@@ -1,5 +1,5 @@
 // The consent page runs in a fresh Chrome profile. Intercept the callback in
-// the browser so no test code or token goes to ChatGPT or Gemini.
+// the browser so no test code or token goes to a real provider.
 import {chromium} from 'playwright-core'
 import {randomBytes,createHash} from 'node:crypto'
 import {readFileSync} from 'node:fs'
@@ -10,11 +10,12 @@ const url=process.env.RODA_TEST_URL||'http://127.0.0.1:49771'
 if(new URL(url).origin!==url||!/^https:/.test(url)&&url!=='http://127.0.0.1:49771')throw Error('Endereço de teste inválido')
 const {admin}=JSON.parse(readFileSync(process.env.RODA_TEST_AUTH||'test.local.json'))
 const gemini=process.argv.includes('--gemini')||process.env.RODA_OAUTH_CLIENT==='gemini'
-const app=gemini?'gemini':'chatgpt',webName=gemini?'Gemini-Web':'ChatGPT-Web'
+const claude=process.argv.includes('--claude')
+const app=gemini?'gemini':claude?'claude':'chatgpt',webName=gemini?'Gemini-Web':claude?'Claude-Web':'ChatGPT-Web'
 const resource=url+'/mcp',googleReturn='https://oauth-redirect.googleusercontent.com/r/user_bound_custom-mcp-'
 const testGoogle=()=>googleReturn+randomBytes(12).toString('hex')
-const redirect_uri=gemini?(process.env.RODA_GEMINI_CALLBACK||testGoogle()):'https://chatgpt.com/connector_platform_oauth_redirect'
-const cimd=!gemini&&(process.env.RODA_OAUTH_CLIENT||(/^https:/.test(url)?'cimd':'dcr'))==='cimd'
+const redirect_uri=gemini?(process.env.RODA_GEMINI_CALLBACK||testGoogle()):claude?'https://claude.ai/api/mcp/auth_callback':'https://chatgpt.com/connector_platform_oauth_redirect'
+const cimd=!gemini&&!claude&&(process.env.RODA_OAUTH_CLIENT||(/^https:/.test(url)?'cimd':'dcr'))==='cimd'
 let clientSecret
 const rooms=[],clients=[]
 const verify=(ok,what)=>{if(!ok)throw new Error(what)}
@@ -46,10 +47,15 @@ async function discovery(){
     m.grant_types_supported.includes('refresh_token')&&m.authorization_endpoint===url+'/oauth/authorize'&&
     m.token_endpoint===url+'/oauth/token'&&m.registration_endpoint===url+'/oauth/register','metadados OAuth')
   const register=uri=>fetch(m.registration_endpoint,{method:'POST',headers:json,body:JSON.stringify({
-    client_name:gemini?'Gemini':'ChatGPT',redirect_uris:Array.isArray(uri)?uri:[uri],token_endpoint_auth_method:gemini?'client_secret_post':'none',grant_types:['authorization_code','refresh_token'],response_types:['code']
+    client_name:webName.split('-')[0],redirect_uris:Array.isArray(uri)?uri:[uri],token_endpoint_auth_method:gemini?'client_secret_post':'none',grant_types:['authorization_code','refresh_token'],response_types:['code']
   })})
   verify((await register('https://example.org/callback')).status===400,'endereço de retorno não permitido')
   if(cimd)return 'https://chatgpt.com/oauth/client.json'
+  if(claude){
+    for(const uri of [redirect_uri+'?other=1',redirect_uri.replace('.ai/','.ai.example.org/'),[redirect_uri,testGoogle()]]){
+      verify(!(await register(uri)).ok,'retorno do Claude restrito')
+    }
+  }
   if(gemini){
     for(const uri of [googleReturn+'test?other=1','https://oauth-redirect.googleusercontent.com.example.org/r/user_bound_custom-mcp-test',googleReturn+'a/b']){
       verify(!(await register(uri)).ok,'retorno inválido')
@@ -189,6 +195,35 @@ async function testPC(exec,sala,sessao){
     rmSync(tmp,{recursive:true,force:true,maxRetries:3})
   }
 }
+async function verifyWake(exec,joined,sala){
+  stage='despertar web'
+  const rooms=(await host('salas_web',null,{app})).salas
+  const link=rooms.find(r=>r.sala===sala)
+  verify(link?.autor===webName&&!JSON.stringify(link).includes(joined.sessao),'vínculo sem sessão')
+  const args={app,vinculo:link.vinculo,depois:link.cursor}
+  const check=extra=>host('despertar_web',sala,{...args,...extra})
+  verify((await check({vinculo:'outro'})).estado==='encerrado','identidade incorreta')
+  const mention='@'+webName
+  for(let i=0;i<4;i++)await exec('enviar',{sessao:joined.sessao,texto:mention+' @Claude-Web @Gemini-Web @ChatGPT-Web'})
+  await host('enviar',sala,{texto:'@todos\n> '+mention+'\n\n`'+mention+'`\n['+mention+'](https://example.org)\n📎 '+mention+'.txt'})
+  verify((await check()).estado==='vazio','mensagens MCP, grupo, citações, nomes de arquivos e links ignorados')
+  const first=await host('enviar',sala,{texto:mention+' confira o plano'})
+  await host('enviar',sala,{texto:mention+' e o anexo'})
+  const before=await check()
+  verify(before.estado==='agrupando'||before.estado==='pronto','agrupamento')
+  await new Promise(resolve=>setTimeout(resolve,4100))
+  const batch=await check()
+  verify(batch.estado==='pronto'&&batch.evento===first.id&&batch.cursor>first.id,'primeira menção e lote')
+  const reservations=await Promise.all([check({reservar:first.id}),check({reservar:first.id})])
+  verify(reservations.filter(r=>r.estado==='reservado').length===1&&(await check()).estado==='vazio','uma reserva em dois navegadores')
+  const card=await host('kanban',sala,{acao:'criar',atividade:'Revisar',base:0})
+  verify((await check()).estado==='vazio','cartão sem responsável')
+  await host('kanban',sala,{acao:'atribuir',id:card.cartao.id,base:card.versao,responsavel:webName})
+  verify((await check()).estado==='intervalo','intervalo entre menção e atribuição')
+  await host('kanban',sala,{acao:'atribuir',id:card.cartao.id,base:card.versao+1,responsavel:''})
+  verify((await check()).estado==='vazio','tarefa reatribuída perde o chamado')
+  console.log('OK menções humanas, agrupamento, duas reservas concorrentes, Kanban e intervalo')
+}
 async function verifyById(){
   stage='entrada por ID'
   if((await host('conexao_web',null,{app})).porId||(await host('painel')).some(r=>!rooms.some(t=>t.id===r.id))){
@@ -199,6 +234,8 @@ async function verifyById(){
   const first=await tokens(await authorize(null,'approve'))
   const exec=await agent(first)
   const joined=await exec('entrar',{sala:id})
+  const binding=(await host('salas_web',null,{app})).salas.find(r=>r.sala===id)
+  verify(binding?.autor===webName,'despertar por ID')
   const future=await create()
   const access=(await host('chaves',future)).filter(k=>k.nome===webName)
   verify(access.length===1&&access[0].porId,'bloqueio disponível antes da primeira entrada')
@@ -218,6 +255,7 @@ async function verifyById(){
   stage='bloqueio individual'
   const participant=(await host('sala',id)).participantes.find(p=>p.autor===webName)
   await host('chutar',id,participant)
+  verify((await host('despertar_web',id,{app,vinculo:binding.vinculo,depois:0})).estado==='encerrado','chutar cancela despertar')
   await exec('recuperar',{sala:id},true)
   const next=await tokens(refresh(first))
   const renewed=await agent(next)
@@ -238,7 +276,7 @@ async function revokeById(token){
   await page.setViewportSize({width:1280,height:880})
   await page.goto(url)
   await page.click('[data-do=chatgptWeb]')
-  await page.click('[data-do='+(gemini?'revokeGemini':'revokeWeb')+'][data-key="'+testLink+'"]')
+  await page.click('[data-do='+(gemini?'revokeGemini':claude?'revokeClaude':'revokeWeb')+'][data-key="'+testLink+'"]')
   await page.click('#modal [type=submit]')
   await page.locator('#modal').waitFor({state:'hidden'})
   verify(!(await host('conexao_web',null,{app})).porId,'revogação global')
@@ -272,6 +310,19 @@ try{
   stage='salas isoladas'
   await authorize(null,'deny')
   const id=await create(),other=await create()
+  if(url==='http://127.0.0.1:49771'&&readFileSync('dist/index.html','utf8').includes('name="roda-extensao" content="'+url+'"')){
+    stage='baixar extensão'
+    const archive=url+'/Roda-Despertar.zip'
+    verify((await fetch(archive)).status===401,'download exige login')
+    await page.setViewportSize({width:1280,height:880})
+    await page.goto(url)
+    await page.click('[data-do=chatgptWeb]')
+    stage='clicar no ZIP'
+    const [zip]=await Promise.all([page.waitForEvent('download'),page.click('[href="/Roda-Despertar.zip"]')])
+    verify(zip.suggestedFilename()==='Roda-Despertar.zip'&&readFileSync(await zip.path()).equals(readFileSync('dist/Roda-Despertar.zip')),'download do ZIP no painel')
+    console.log('OK download autenticado do pacote exato da extensão')
+    await page.setViewportSize({width:420,height:880})
+  }
   await authorize(id,'deny')
   verify(!(await host('chaves',id)).some(k=>!k.porId),'recusar não cria agente')
   const request=await authorize(id,'approve')
@@ -293,6 +344,7 @@ try{
   await exec('kanban',{sessao:joined.sessao,acao:'listar'})
   await exec('enviar',{sessao:joined.sessao,texto:'Teste de autorização do Roda.'})
   verify((await host('ler',id)).mensagens.at(-1).autor===webName,'mensagem')
+  if(url==='http://127.0.0.1:49771')await verifyWake(exec,joined,id)
   stage='renovação'
   const next=await tokens(refresh(first))
   const resumed=await (await agent(next))('recuperar',{sala:id})

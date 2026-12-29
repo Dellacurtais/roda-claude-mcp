@@ -154,6 +154,21 @@ try{
   assert.equal((await api(owner,'ler',{sala:single})).mensagens[0].autor,'Caio')
   await api(b,'enviar',{sala:team,texto:'Olá, time'})
   assert.equal((await api(owner,'ler',{sala:team})).mensagens[0].autor,'Bia')
+  const app='gemini',name='Gemini-Web'
+  await db.prepare("INSERT INTO acessos(chave,id,nome,data) VALUES(?,'gemini-por-id',?,?)").bind(secret(),name,Date.now()).run()
+  await db.prepare("INSERT INTO agentes(sala,acesso,participante,autor,apelido,ativo,sessao) VALUES(?,'gemini-por-id',?,?,?,?,?)")
+    .bind(team,secret(),name,name.toLowerCase(),Date.now(),secret()).run()
+  const [link]=(await api(owner,'salas_web',{app})).salas
+  assert.equal(link.sala,team)
+  const wake={app,sala:team,vinculo:link.vinculo,depois:link.cursor}
+  assert.deepEqual((await api(b,'salas_web',{app})).salas,[])
+  await api(b,'enviar',{sala:team,texto:'@Gemini-Web outra pessoa'})
+  assert.equal((await api(owner,'despertar_web',wake)).estado,'vazio')
+  await api(owner,'enviar',{sala:team,texto:'@Gemini-Web tarefa nova'})
+  assert.equal((await api(b,'despertar_web',wake)).estado,'encerrado')
+  assert.equal((await api(owner,'despertar_web',wake)).estado,'agrupando')
+  await api(c,'despertar_web',wake,404)
+  console.log('OK somente o dono do vínculo pode gerar, consultar e reservar o chamado')
   const agentB=await agent(b,own)
   await agentB(own)
   await agentB(personal,true)

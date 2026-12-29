@@ -1,4 +1,5 @@
 import {pcRoute} from './pc.js'
+import {webRooms} from './web-wake.js'
 import {McpServer} from '@modelcontextprotocol/sdk/server/mcp.js'
 import {WebStandardStreamableHTTPServerTransport} from '@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js'
 import {register} from '../src/tools.js'
@@ -58,6 +59,7 @@ async function mcp(req,d,web=null){
 }
 async function panel(d,p,owner,ctx,user,req){
   check(p&&typeof p.op==='string','Pedido inválido.')
+  if(p.op==='salas_web')return json(await webRooms(d,user,p.app))
   if(p.op==='perfil')return json({login:user.login,principal:user.id===principal,equipe:!!user.equipe,github:!!d.env.GITHUB_OWNER_ID,identidade:user.id})
   if(['consultar_pessoa','convidar_pessoa','listar_pessoas','retirar_pessoa'].includes(p.op))return json(await invitations(d,user,p,login=>githubPerson(d,req,user,p.destino,login)))
   if(p.op==='conexao_web'){
@@ -107,7 +109,7 @@ async function route(req,env,ctx){
   const url=new URL(req.url),path=url.pathname,origin=req.headers.get('origin')
   const d=new Db(env)
   if(isOAuthPath(path)){
-    if(origin&&origin!==url.origin&&origin!=='https://chatgpt.com'&&origin!=='https://gemini.google.com')throw new Problem('Origem inválida.',403)
+    if(origin&&origin!==url.origin&&!['https://chatgpt.com','https://gemini.google.com','https://claude.ai'].includes(origin))throw new Problem('Origem inválida.',403)
     if(path==='/mcp'&&/^roda_[a-f0-9]{64}$/.test(authHeader(req)||''))return mcp(req,d)
     return oauthRoute(req,env,ctx,cookie(req),mcp)
   }
@@ -141,6 +143,12 @@ async function route(req,env,ctx){
     return env.ASSETS.fetch(req)
   }
   check(authenticated,'Entre novamente no painel.',401)
+  if(path==='/Roda-Despertar.zip'&&req.method==='GET'){
+    check(user,'Use o painel.',403)
+    const file=await env.ASSETS.fetch(req)
+    check(file.ok&&file.headers.get('content-type')?.includes('zip'),'Extensão indisponível nesta instalação.',404)
+    return new Response(file.body,{headers:{'Content-Type':'application/zip','Content-Disposition':'attachment; filename="Roda-Despertar.zip"'}})
+  }
   if(path==='/sessao')return json({ok:true})
   if(path==='/eventos'&&req.method==='GET'){
     check(origin===url.origin||owner,'Origem inválida.',403)
@@ -189,7 +197,7 @@ export default {
     res.headers.set('X-Content-Type-Options','nosniff')
     const url=new URL(req.url),consent=url.pathname==='/oauth/authorize'
     res.headers.set('Referrer-Policy',consent?'same-origin':'no-referrer')
-    const forms=url.pathname==='/auth/github/configurar'?"https://github.com":consent?"'self' https://chatgpt.com https://oauth-redirect.googleusercontent.com https://oauth-redirect-sandbox.googleusercontent.com https://oauth-redirect-test.googleusercontent.com":"'none'"
+    const forms=url.pathname==='/auth/github/configurar'?"https://github.com":consent?"'self' https://chatgpt.com https://claude.ai https://oauth-redirect.googleusercontent.com https://oauth-redirect-sandbox.googleusercontent.com https://oauth-redirect-test.googleusercontent.com":"'none'"
     res.headers.set('Content-Security-Policy',"default-src 'self'; connect-src 'self' wss://"+url.host+"; img-src 'self' blob: data:; frame-src 'self' blob:; worker-src 'self' blob:; script-src 'self'; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; object-src 'none'; base-uri 'none'; form-action "+forms)
     if(r.status===401&&url.pathname==='/mcp'&&!res.headers.has('WWW-Authenticate'))
       res.headers.set('WWW-Authenticate','Bearer realm="Roda", resource_metadata="'+url.origin+'/.well-known/oauth-protected-resource/mcp", scope="'+roomScope+'"')

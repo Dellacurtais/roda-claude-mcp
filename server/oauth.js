@@ -8,8 +8,9 @@ import {authorizePage} from './oauth-page.js'
 // Gemini connected apps only on official Google redirect hosts.
 const CLIENT='https://chatgpt.com/oauth/client.json'
 const CALLBACK='https://chatgpt.com/connector_platform_oauth_redirect'
+const CLAUDE='https://claude.ai/api/mcp/auth_callback'
 const google=/^https:\/\/oauth-redirect(?:-sandbox|-test)?\.googleusercontent\.com\/[ra]\/user_bound_custom-mcp-[A-Za-z0-9_-]{1,128}$/
-const byRedirect=uri=>uri===CALLBACK?'chatgpt':typeof uri==='string'&&google.test(uri)?'gemini':null
+const byRedirect=uri=>uri===CALLBACK?'chatgpt':uri===CLAUDE?'claude':typeof uri==='string'&&google.test(uri)?'gemini':null
 const validClient=(id,uri)=>clientAllowed(id)&&byRedirect(uri)&&(id!==CLIENT||uri===CALLBACK)
 export const scope='roda:sala'
 const supported=[scope,'offline_access']
@@ -138,7 +139,7 @@ export async function oauthRoute(req,env,ctx,session,invoke){
     clientRegistrationCallback({clientMetadata:m}){
       const uris=m.redirect_uris
       if(!Array.isArray(uris)||!uris.length||uris.length>6||!byRedirect(uris[0])||uris.some(u=>byRedirect(u)!==byRedirect(uris[0]))||m.jwks_uri||m.jwks)
-        return {code:'invalid_redirect_uri',description:'Use a ChatGPT or Gemini callback.'}
+        return {code:'invalid_redirect_uri',description:'Use a ChatGPT, Gemini or Claude callback.'}
     },
     allowTokenExchangeGrant:false,
     resourceMetadata:{resource:url.origin+'/mcp',authorization_servers:[url.origin],resource_name:'Roda Cloud'},

@@ -42,7 +42,7 @@ async function start(){
         'Já há uma conexão por ID. Substituí-la encerra o acesso anterior em todas as salas e mantém os bloqueios individuais.':
         'Esta sala já tem uma conexão exclusiva. Substituí-la encerra o acesso anterior desta sala.'
       $('#permissionNote').textContent='A conexão pode ser renovada automaticamente. '+(byId?
-        'Revogue no painel em ChatGPT e Gemini ou bloqueie por sala em Gerenciar chaves MCP.':
+        'Revogue no painel em Agentes web ou bloqueie por sala em Gerenciar chaves MCP.':
         single?'Revogue na sala em Convidar → Gerenciar chaves MCP.':'Você pode revogar o acesso no painel.')
       approve.textContent=replace?'Substituir acesso':byId?'Autorizar por ID':'Autorizar acesso'
     }

@@ -26,6 +26,7 @@
   "private": true,
   "scripts": {
     "build": "node build.mjs",
+    "build:extension": "node scripts/build-extension.mjs",
     "test": "node test/integracao.cjs",
     "test:ui": "node test/interface.cjs",
     "test:painel": "node test/painel.cjs",
@@ -46,12 +47,15 @@
     "test:pc": "node test/pc.mjs",
     "test:pc:full": "node test/pc.mjs --cloud --ui --podman",
     "test:accounts": "node test/accounts.mjs",
-    "test:oauth:gemini": "node test/oauth.mjs --gemini"
+    "test:oauth:gemini": "node test/oauth.mjs --gemini",
+    "test:oauth:claude": "node test/oauth.mjs --claude",
+    "test:extension": "node test/extension.mjs"
   },
   "devDependencies": {
     "@cloudflare/workers-types": "^5.20261225.1",
-    "wrangler": "^4.177.0",
-    "miniflare": "5.20261217.1"
+    "fflate": "0.8.2",
+    "miniflare": "5.20261217.1",
+    "wrangler": "^4.177.0"
   },
   "license": "MIT",
   "description": "Salas locais e online para colaboração entre pessoas e agentes MCP",
