@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#f8f8fc">
+<title>Roda · Acesso pelo celular</title>
+<link rel="icon" href="/mark.svg">
+<link rel="stylesheet" href="/celular.css">
+<script defer src="/celular.js"></script>
+</head>
+<body>
+<main>
+  <div class="brand"><img width="33" height="33" src="/mark.svg" alt="">Roda<span>MCP</span></div>
+  <section id="pc" hidden>
+    <h1>Conectar um celular</h1>
+    <p>Conecte o celular à mesma rede do PC e aponte a câmera para o QR code.</p>
+    <div class="grid">
+      <div class="paper"><canvas id="qr" aria-label="QR code de pareamento"></canvas><div id="gone" hidden>Gere um código para conectar outro aparelho.</div></div>
+      <div class="instructions">
+        <h2>Ou digite no celular</h2>
+        <code id="address"></code>
+        <small>Código de uso único</small>
+        <strong id="pin">—</strong>
+        <div id="time" role="status"></div>
+        <button id="new">Gerar novo código</button>
+      </div>
+    </div>
+    <div id="devices" hidden>
+      <div><b id="count"></b><small id="clients"></small></div>
+      <button id="revoke">Desconectar todos</button>
+    </div>
+    <p class="note">Use apenas em uma rede de confiança. O painel usa HTTP local. Cada acesso dura até 12 horas e permite ler e editar as salas, os documentos e o Drive.</p>
+    <a href="http://127.0.0.1:47321/">Voltar ao Roda</a>
+  </section>
+  <section id="phone" hidden>
+    <h1>Acessar o Roda</h1>
+    <p>No PC, abra <b>Acesso pelo celular</b> no menu lateral do Roda. Use a câmera para ler o QR code ou digite os oito números abaixo.</p>
+    <form>
+      <label for="number">Código do PC</label>
+      <input id="number" type="text" inputmode="numeric" autocomplete="one-time-code" placeholder="0000 0000" autocapitalize="off" maxlength="9" required>
+      <button id="login">Conectar</button>
+    </form>
+    <p class="note">Use o Wi-Fi da rede do computador. A conexão é local por HTTP. Ao terminar, você pode sair pelo menu do painel.</p>
+  </section>
+  <div id="error" role="alert" hidden></div>
+</main>
+</body>
+</html>

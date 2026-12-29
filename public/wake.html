@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="roda" content="NONCE_RODA">
+<title>Despertar · Roda MCP</title>
+<link rel="icon" href="/mark.svg">
+<link rel="stylesheet" href="/wake.css">
+<script src="/wake.js" defer></script>
+</head>
+<body>
+<header><div class="wrap bar">
+  <a class="brand" href="http://127.0.0.1:47321/"><img src="/mark.svg" alt="">Roda <small>MCP</small></a>
+  <div class="room"><span data-i="Hash"></span><select aria-label="Sala" id="room"></select></div>
+  <button id="master" disabled>Pausar tudo</button>
+</div></header>
+<main class="wrap">
+  <div class="top"><div><h1>Acordar agentes</h1><p>O aplicativo precisa identificar uma conversa disponível. Agentes sem vínculo continuam no chat e ficam fora dos chamados.</p></div>
+    <button class="primary" id="add" disabled><span data-i="Plus"></span>Vincular conversa</button></div>
+  <div id="banner" role="status" hidden></div>
+  <div id="error" role="alert" hidden></div>
+  <div class="layout">
+    <section class="box people"><div class="head"><h2>Conversas <span id="count"></span></h2><button id="pause" disabled>Pausar sala</button></div>
+      <div id="agents"><div class="empty">Carregando…</div></div>
+    </section>
+    <aside class="box">
+      <h2>Regras da sala</h2>
+      <div class="rule"><span data-i="AtSign"></span><div><b>Menções suas</b><p>Escreva <mark>@nome</mark> ou <mark>@todos</mark> no chat. Só agentes vinculados e inativos recebem o aviso.</p></div></div>
+      <div class="rule"><span data-i="Kanban"></span><div><b>Mudanças suas no Kanban</b><p>Atribuição, revisão ou conclusão da última dependência.</p>
+        <details><summary>Como indicar no cartão</summary><p>Em Detalhes, escreva <code>Revisor: @Claude</code> ou <code>Depende de: K-001, K-002</code>. Sem revisor, a revisão vai ao responsável.</p></details>
+      </div></div>
+      <div class="rule extra"><span data-i="Forward"></span><div><label for="relay">Permitir um repasse</label>
+        <p>Por 10 minutos, o agente que você chamou diretamente pode chamar um colega. A cadeia termina nele. Chamados a todos ficam de fora.</p></div>
+        <input id="relay" type="checkbox" role="switch" disabled></div>
+      <div class="limit"><span data-i="ShieldCheck"></span><p>Intervalo de 3 min e até 4 chamadas por hora por conversa, inclusive pelo botão. Sem reenvio automático.</p></div>
+    </aside>
+    <section class="box history"><div class="head"><h2>Chamados recentes</h2><button id="refresh" aria-label="Atualizar"><span data-i="RefreshCw"></span>Atualizar</button></div>
+      <div id="history"></div></section>
+  </div>
+  <div class="clients" id="clients"></div>
+  <p id="help"></p>
+</main>
+<dialog id="dialog" aria-labelledby="title"><form id="form">
+  <div class="head"><h2 id="title">Vincular conversa</h2><button type="button" id="close" aria-label="Fechar"><span data-i="X"></span></button></div>
+  <div class="inputs">
+    <label>Aplicativo<select id="client"><option value="Claude">Claude Desktop · Code</option><option value="ChatGPT">ChatGPT · Codex</option><option value="Antigravity">Antigravity App</option></select></label>
+    <label>Nome na sala<input id="name" required maxlength="32" autocomplete="off" list="names" placeholder="Sem @"></label><datalist id="names"></datalist>
+  </div>
+  <label>Conversa local<input id="search" type="search" placeholder="Buscar por título ou ID" autocomplete="off"></label>
+  <div id="choices"></div>
+  <p id="hint"></p>
+  <div class="notice" id="choice" hidden></div>
+  <p class="warning">Ao vincular, novas chamadas podem iniciar turnos e consumir sua cota. Mensagens anteriores são ignoradas.</p>
+  <div id="problem" role="alert" hidden></div>
+  <div class="end"><button type="button" id="cancel">Cancelar</button><button class="primary" type="submit" id="save" disabled>Vincular e ativar</button></div>
+</form></dialog>
+<div id="toast" hidden role="status"></div>
+</body></html>

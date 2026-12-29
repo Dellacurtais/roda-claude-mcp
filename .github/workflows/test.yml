@@ -1,0 +1,25 @@
+name: Roda
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: windows-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.20.0'
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - run: npm test
+      - run: npm run test:accounts
+      - run: node instalar.cjs --ensaio
+      - run: node --disable-warning=ExperimentalWarning test/delete-room.mjs --sem-navegador
+      - run: npm run init:dev
+      - run: npm run db:dev
+      - run: npx wrangler deploy --dry-run --config wrangler.local.jsonc

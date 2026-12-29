@@ -1,0 +1,60 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 390 200" fill="none">
+<defs>
+ <linearGradient id="purple" x2=".25" y2="1"><stop stop-color="#b5a9ff"/><stop offset="1" stop-color="#8772f5"/></linearGradient>
+ <linearGradient id="green" x2=".25" y2="1"><stop stop-color="#a7edd7"/><stop offset="1" stop-color="#6ad2bc"/></linearGradient>
+ <linearGradient id="orange" x2=".25" y2="1"><stop stop-color="#ffda9d"/><stop offset="1" stop-color="#ffb889"/></linearGradient>
+ <pattern id="dots" width="15" height="15" patternUnits="userSpaceOnUse"><circle cx="7" cy="7" r="1.25" fill="#ded8fd"/></pattern>
+ <radialGradient id="halo"><stop stop-color="white"/><stop offset=".62" stop-color="white"/><stop offset="1" stop-color="black"/></radialGradient>
+ <mask id="fade"><ellipse cx="195" cy="115" rx="195" ry="110" fill="url(#halo)"/></mask>
+ <path id="shine" fill="currentColor" d="M0-11C1-4 3-2 9 0 3 1 1 4 0 11-1 4-3 2-9 0-3-1-1-4 0-11Z"/>
+</defs>
+<rect width="390" height="200" fill="url(#dots)" mask="url(#fade)"/>
+<ellipse cx="194" cy="172" rx="132" ry="12" fill="#eeeaff"/>
+<g stroke="#30284d" stroke-width="3.1" stroke-linejoin="round" stroke-linecap="round">
+ <g transform="translate(95,129) rotate(-11)">
+  <path d="M-25 32Q-28 6 3 4Q32 2 35 33" fill="#5bbba4"/>
+  <rect x="-51" y="-9" width="20" height="25" rx="9" fill="#50baa0"/>
+  <path d="M-16-20V-43" /><circle cx="-16" cy="-46" r="5.6" fill="#a1f2d4"/>
+  <rect x="-42" y="-32" width="92" height="63" rx="23" fill="url(#green)"/>
+  <path d="M-34-13Q-32-25-17-25H3" stroke="white" opacity=".8"/>
+  <rect x="-26" y="-17" width="68" height="36" rx="16" fill="#35304f"/>
+  <path d="M-4-1V5M23-1V5" stroke="#b4ffe8" stroke-width="6"/>
+  <path d="M5 6q4 5 9 0" stroke-width="2.3" stroke="#b4ffe8"/>
+ </g>
+ <g transform="translate(292,126) rotate(12)">
+  <path d="M-28 36Q-27 8-3 7Q25 7 27 36" fill="#ffa568"/>
+  <rect x="31" y="-6" width="20" height="23" rx="8" fill="#ffad77"/>
+  <path d="M8-24V-44"/><circle cx="8" cy="-48" r="5.6" fill="#ffce92"/>
+  <rect x="-49" y="-31" width="92" height="64" rx="23" fill="url(#orange)"/>
+  <path d="M-40-15Q-38-23-26-24H-8" stroke="#fff4df"/>
+  <rect x="-41" y="-15" width="68" height="35" rx="16" fill="#35304f"/>
+  <path d="M-26 4q5-10 10 0M2 4q5-10 10 0" stroke="#ffda9d" stroke-width="4"/>
+  <path d="M-11 7q4 5 8 0" stroke-width="2.3" stroke="#ffda9d"/>
+ </g>
+ <g transform="translate(194,114)">
+  <path d="M-46 61q4-39 46-39t46 39" fill="#8265ee"/>
+  <path d="M-14 56H14" stroke="#ddd5ff" stroke-width="7"/>
+  <path d="M0-31V-52"/><circle cy="-54" r="7" fill="#b7a7ff"/>
+  <rect x="-73" y="-9" width="25" height="31" rx="10" fill="#8267de"/>
+  <rect x="48" y="-9" width="25" height="31" rx="10" fill="#8267de"/>
+  <rect x="-62" y="-38" width="124" height="83" rx="29" fill="url(#purple)"/>
+  <path d="M-51-16q3-13 18-13h14" stroke-width="4" stroke="#e8e0ff"/>
+  <rect x="-48" y="-21" width="96" height="50" rx="22" fill="#302b4a"/>
+  <path d="M-20-2V7M20-2V7" stroke="#f2ecff" stroke-width="7.6"/>
+  <path d="M-7 9q7 9 14 0" stroke="#e7dcff"/>
+  <path d="M-32 12h5m54 0h5" stroke="#fdacc8" stroke-width="4"/>
+ </g>
+ <path d="M122 177q0-17 16-17t16 17zM234 177q0-17 16-17t16 17z" fill="#b6a6ff"/>
+ <g transform="translate(112 21) rotate(-7)">
+  <path d="M0 16Q0 0 16 0h30q17 0 17 17v7q0 15-16 15H28L14 50V39Q0 38 0 23Z" fill="#fff"/>
+  <g fill="#7660e9" stroke="none"><circle cx="18" cy="20" r="3.6"/><circle cx="31" cy="20" r="3.6"/><circle cx="44" cy="20" r="3.6"/></g>
+ </g>
+ <g transform="translate(223 11) rotate(9)">
+  <path d="M0 19Q0 0 18 0h29q18 0 18 18v8q0 16-16 16v10L35 42H17Q0 42 0 25Z" fill="#7455ec"/>
+  <path d="M17 15h31M17 26h18" stroke="#fff" stroke-width="4"/>
+ </g>
+ <path d="M34 112l-11-7M38 100l-5-11M352 117l12-6M351 104l6-9" stroke="#8870f6"/>
+</g>
+<use href="#shine" x="73" y="52" color="#ffb848"/><use href="#shine" x="322" y="48" color="#8a72fe"/><use href="#shine" x="205" y="26" color="#57c8a8" transform="translate(56 5) scale(.72)"/>
+<circle cx="47" cy="70" r="3" fill="#a78cff"/><circle cx="301" cy="61" r="3" fill="#ffc257"/>
+</svg>

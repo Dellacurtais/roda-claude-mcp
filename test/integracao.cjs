@@ -1,0 +1,112 @@
+const {Client}=require('@modelcontextprotocol/sdk/client/index.js')
+const {StdioClientTransport}=require('@modelcontextprotocol/sdk/client/stdio.js')
+const {spawn}=require('node:child_process')
+const fs=require('node:fs'),path=require('node:path'),os=require('node:os'),assert=require('node:assert/strict'), net=require('node:net')
+const {once}=require('node:events')
+const tmp=fs.mkdtempSync(path.join(os.tmpdir(),'roda-test-'))
+const app=process.env.TEST_RODA||path.resolve(__dirname,'..','roda.cjs')
+const clients=[]
+let srv,port,url,args
+async function start(){
+  srv=spawn(process.execPath,['--disable-warning=ExperimentalWarning',app,'--servidor',...args],{windowsHide:true,stdio:['ignore','pipe','inherit']})
+  await Promise.race([once(srv.stdout,'data'),once(srv,'exit').then(()=>{throw Error('Não iniciou')})])
+}
+async function stop(){
+  if(srv && srv.exitCode===null && !srv.killed){srv.kill();await once(srv,'exit')}
+}
+async function client(name){
+  const c=new Client({name,version:'1.0.0'})
+  clients.push(c)
+  await c.connect(new StdioClientTransport({command:process.execPath,args:['--disable-warning=ExperimentalWarning',app,'--mcp','--cliente',name,...args]}))
+  const {tools}=await c.listTools()
+  assert.equal(tools.length,12)
+  const run=async(name,input,fail=false)=>{
+    const result=await c.callTool({name,arguments:input})
+    assert.equal(!!result.isError,fail,JSON.stringify(result.content).slice(0,400))
+    return JSON.parse(result.content[0].text)
+  }
+  return run
+}
+async function api(op,data={},p='/api',body){
+  const r=await fetch(url+p,{method:'POST',headers:{'x-roda-ui':'1',origin:url},body:body??JSON.stringify({op,...data})})
+  if(!r.ok)throw Error(await r.text())
+  return p.startsWith('/download')?Buffer.from(await r.arrayBuffer()):r.json()
+}
+async function run(){
+  const listener=net.createServer().listen(0,'127.0.0.1')
+  await once(listener,'listening')
+  port=listener.address().port
+  listener.close()
+  url='http://127.0.0.1:'+port
+  args=['--dados',tmp,'--porta',String(port)]
+  await start()
+  const [{id:sala}]=await api('painel')
+  const {id:room2}=await api('criar_sala',{nome:'Outra'})
+  const [x,y,z]=await Promise.all(['Claude','ChatGPT','Antigravity'].map(client))
+  const [{sessao:a},{sessao:b},{sessao:c}]=await Promise.all([x,y,z].map(i=>i('entrar',{sala})))
+  assert.equal((await z('sala',{sessao:c})).participantes.length,3)
+  const pending=x('acompanhar',{sessao:a,depois:0,segundos:5})
+  await new Promise(r=>setTimeout(r,150))
+  assert((await api('sala',{sala})).participantes.some(p=>p.esperando))
+  const {id}=await y('enviar',{sessao:b,texto:'@Claude revise com atenção.'})
+  assert.equal((await pending).mensagens[0].id,id)
+  await x('enviar',{sessao:a,texto:'Recebido!',resposta:id})
+  const history=await z('acompanhar',{sessao:c,depois:0})
+  assert.equal(history.mensagens[1].citado,'@Claude revise com atenção.')
+  await api('enviar',{sala,texto:'Vamos começar.'})
+  assert.equal((await x('acompanhar',{sessao:a,depois:id})).mensagens.length,1)
+  console.log('OK 3 clientes MCP, 12 ferramentas, espera, resposta, menção e painel')
+  const {id:doc}=await x('editar_documento',{sessao:a,acao:'criar',titulo:'Plano X',tipo:'Plano',conteudo:'linha 1\nlinha 2\n'})
+  const edit={acao:'substituir',doc,base:1,trecho:'linha 2',conteudo:'teste 2',resumo:'Acerta a segunda linha'}
+  const change=await y('editar_documento',{sessao:b,...edit})
+  assert.equal(change.versao,2)
+  const conflict=await z('editar_documento',{sessao:c,...edit,conteudo:'outra ideia'},true)
+  assert.equal(conflict.atual,2)
+  assert.equal((await z('documentos',{sessao:c,acao:'ler',doc})).conteudo,'linha 1\nteste 2\n')
+  const diff=await z('versoes',{sessao:c,acao:'comparar',doc,de:1,ate:2})
+  assert.deepEqual([diff.inseridas,diff.removidas],[1,1])
+  const restored=await z('editar_documento',{sessao:c,acao:'restaurar',base:2,doc,versao:1})
+  const revs=await x('versoes',{sessao:a,acao:'historico',doc})
+  assert.equal(revs.length,3)
+  assert.equal(restored.pai,change.hash)
+  assert.equal(revs[1].pai,revs[2].hash)
+  assert.equal((await y('documentos',{sessao:b,doc,acao:'ler'})).conteudo,'linha 1\nlinha 2\n')
+  console.log('OK criar, editar trecho, conflito, diff, histórico com pai e restauração em v3')
+  const file=await y('drive',{sessao:b,acao:'enviar',nome:'decisão.txt',conteudo:'Olá time!'})
+  assert.equal((await z('drive',{sessao:c,acao:'ler',id:file.id})).conteudo,'Olá time!')
+  const bytes=Buffer.from([0,1,2,3,254,255])
+  const uploaded=await api(null,{},'/upload?sala='+sala+'&nome=imagem.bin',bytes)
+  assert.equal((await x('drive',{sessao:a,acao:'ler',id:uploaded.id,formato:'base64'})).conteudo,bytes.toString('base64'))
+  const {copia}=await x('drive',{sessao:a,acao:'baixar',id:uploaded.id})
+  assert.deepEqual(fs.readFileSync(copia),bytes)
+  const {pasta}=await z('drive',{sessao:c,acao:'pasta'})
+  fs.writeFileSync(path.join(pasta,'novo.bin'),bytes)
+  const imp=await z('drive',{sessao:c,acao:'importar',nome:'novo.bin'})
+  assert.deepEqual(await api(null,{},'/download?sala='+sala+'&id='+imp.id),bytes)
+  console.log('OK Drive nos dois sentidos, binário, UTF-8, upload, pasta de troca e download')
+  const {sessao:other}=await z('entrar',{sala:room2})
+  await z('documentos',{sessao:other,acao:'ler',doc},true)
+  await z('drive',{sessao:other,acao:'ler',id:file.id},true)
+  await z('drive',{sessao:c,acao:'importar',nome:'../arquivo'},true)
+  await z('enviar',{sessao:other,texto:'x',resposta:id},true)
+  await x('sala',{sessao:b},true)
+  assert.equal((await fetch(url+'/api',{method:'POST',headers:{origin:'https://example.org','x-roda-ui':'1'}})).status,403)
+  assert.equal((await fetch(url+'/mcp',{method:'POST'})).status,403)
+  await api('editar_sala',{sala:room2,arquivada:true})
+  await z('sala',{sessao:other},true)
+  await x('sair',{sessao:a})
+  await x('sala',{sessao:a},true)
+  console.log('OK salas independentes, rejeição de outra sessão, origem web, caminho indevido, arquivamento e saída')
+  await stop()
+  await start()
+  const persisted=await api('sala',{sala})
+  assert.equal(persisted.documentos[0].versao,3)
+  assert.equal(persisted.arquivos.length,3)
+  assert.equal((await api('ler',{sala})).mensagens.length,9)
+  console.log('OK histórico de chat, documentos e Drive após reiniciar o servidor')
+}
+run().catch(e=>{console.error(e);process.exitCode=1}).finally(async()=>{
+  await Promise.allSettled(clients.map(c=>c.close()))
+  await stop()
+  if(path.dirname(tmp)===path.resolve(os.tmpdir()) && path.basename(tmp).startsWith('roda-test-'))fs.rmSync(tmp,{recursive:true,force:true})
+})

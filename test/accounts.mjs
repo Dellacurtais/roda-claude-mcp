@@ -1,0 +1,127 @@
+// Isolated D1, Durable Objects, R2 and mock GitHub. No network or real invitations.
+import {Miniflare,Response,convertV4MiniflareOptions} from 'miniflare'
+import {build} from 'esbuild'
+import {readFileSync,readdirSync} from 'node:fs'
+import {randomBytes,createHash} from 'node:crypto'
+import assert from 'node:assert/strict'
+const origin='https://roda.test'
+const secret=()=>randomBytes(32).toString('hex')
+const users=['HostTeste','Bia','Caio','Fora'].map((login,i)=>({login,id:i+11,type:'User'}))
+const auth=secret(),clientSecret=secret()
+const {outputFiles}=await build({entryPoints:['server/worker.js'],format:'esm',platform:'node',target:'es2022',bundle:true,write:false,external:['cloudflare:*']})
+const mf=new Miniflare(convertV4MiniflareOptions({
+  modules:true,script:outputFiles[0].text,compatibilityDate:'2026-12-25',compatibilityFlags:['nodejs_compat','global_fetch_strictly_public'],
+  d1Databases:['DB'],r2Buckets:['DRIVE'],kvNamespaces:['OAUTH_KV'],durableObjects:{ROOM:{className:'Sala',useSQLite:true}},
+  bindings:{GITHUB_OWNER_ID:'11',GITHUB_CONFIG_KEY:secret(),ADMIN_HASH:createHash('sha256').update(auth).digest('hex')},
+  outboundService:async request=>{
+    const u=new URL(request.url)
+    if(u.origin==='https://api.github.com'&&u.pathname==='/app-manifests/setup-test-123/conversions'){
+      return Response.json({owner:users[0],client_id:'test',client_secret:clientSecret,external_url:origin,permissions:{}})
+    }
+    if(request.url==='https://github.com/login/oauth/access_token'){
+      const body=new URLSearchParams(await request.text())
+      if(body.get('client_secret')===clientSecret&&body.get('code_verifier'))return Response.json({access_token:body.get('code')})
+    }
+    if(u.origin==='https://api.github.com'){
+      const name=u.pathname==='/user'?request.headers.get('authorization')?.split('test-code-')[1]:u.pathname.split('/users/')[1]
+      const user=users.find(v=>v.login===name)
+      if(user)return Response.json(user)
+    }
+    return new Response('',{status:404})
+  }
+}))
+const call=(path,init={})=>mf.dispatchFetch(origin+path,{...init,redirect:'manual'})
+const cookie=r=>r.headers.get('set-cookie')?.split(';')[0]
+async function login(name,status=200){
+  const init=await call('/auth/github'),url=new URL(init.headers.get('location'))
+  assert.equal(url.host,'github.com')
+  assert.equal(url.searchParams.get('code_challenge_method'),'S256')
+  const cb='/auth/github/voltar?code=test-code-'+name+'&state='+url.searchParams.get('state')
+  assert.equal((await call(cb)).status,403)
+  const r=await call(cb,{headers:{cookie:cookie(init)}})
+  assert.equal(r.status,status,'login '+name)
+  assert.equal((await call(cb,{headers:{cookie:cookie(init)}})).status,403)
+  if(status===200){
+    const session=r.headers.get('set-cookie').match(/roda_sid=[a-f0-9]{64}/)?.[0]
+    assert.ok(session)
+    return session
+  }
+}
+async function api(session,op,args={},code=200){
+  const r=await call('/api',{headers:{origin,'x-roda-ui':'1',cookie:session,'Content-Type':'application/json'},method:'POST',body:JSON.stringify({op,...args})})
+  const result=await r.json()
+  assert.equal(r.status,code,op+' '+r.status+' '+(result.erro||''))
+  return result
+}
+const panel=async u=>(await api(u,'painel')).map(r=>r.id).sort()
+async function agent(session,sala){
+  const {chave}=await api(session,'credencial',{sala,nome:'QA'})
+  return async(id,denied=false)=>{
+    const raw=await call('/mcp',{headers:{authorization:'Bearer '+chave,accept:'application/json, text/event-stream','content-type':'application/json'},method:'POST',
+      body:JSON.stringify({jsonrpc:'2.0',id:1,method:'tools/call',params:{name:'entrar',arguments:{sala:id}}})})
+    if(denied&&raw.status===401)return
+    const res=await raw.json()
+    assert.equal(!!res.result?.isError,denied,'permissão MCP')
+  }
+}
+try{
+  const db=await mf.getD1Database('DB')
+  for(const path of readdirSync('migrations').filter(x=>x.endsWith('.sql')).sort()){
+    const source=readFileSync('migrations/'+path,'utf8').replace(/^--.*$/gm,'').replace(/;\s*END;/g,'__END__')
+    for(const stmt of source.split(';').map(x=>x.trim()).filter(Boolean))await db.prepare(stmt.replace('__END__','; END;')).run()
+  }
+  const setup=await call('/auth/github/configurar')
+  const form=await setup.text()
+  const manifest=JSON.parse(form.match(/name="manifest" value="([^"]+)"/)[1].replaceAll('&quot;','"'))
+  assert.deepEqual(manifest.hook_attributes,{active:false,url:origin+'/auth/github/webhook'})
+  assert.deepEqual(manifest.default_permissions,{})
+  assert.equal(manifest.public,true)
+  const state=form.match(/state=([a-f0-9]+)/)?.[1]
+  assert.ok(state)
+  const done=await call('/auth/github/registrado?code=setup-test-123&state='+state,{headers:{cookie:cookie(setup)}})
+  assert.equal(done.status,303)
+  assert.ok(!(await db.prepare('SELECT dados FROM configuracao_github').first()).dados.includes(clientSecret))
+  assert.equal((await call('/login',{method:'POST',headers:{origin,'Content-Type':'application/json'},body:JSON.stringify({senha:auth})})).status,403)
+  const owner=await login('HostTeste')
+  await login('Fora',403)
+  const personal=(await api(owner,'criar_sala',{nome:'Pessoal'})).id
+  const team=(await api(owner,'criar_sala',{nome:'Projeto',espaco:'equipe'})).id
+  const single=(await api(owner,'criar_sala',{nome:'Compartilhada'})).id
+  const [bia]=await api(owner,'convidar_pessoa',{destino:'equipe',login:'Bia'})
+  const [caio]=await api(owner,'convidar_pessoa',{destino:single,login:'Caio'})
+  const b=await login('Bia'),c=await login('Caio')
+  assert.deepEqual(await panel(b),[team])
+  assert.deepEqual(await panel(c),[single])
+  const own=(await api(b,'criar_sala',{nome:'Pessoal Bia'})).id
+  assert.ok(!(await panel(owner)).includes(own))
+  const hostAgent=await agent(owner,personal)
+  const [hostInvite]=await api(b,'convidar_pessoa',{destino:own,login:'HostTeste'})
+  assert.ok((await panel(owner)).includes(own))
+  await api(b,'retirar_pessoa',{destino:own,pessoa:hostInvite.id,criado:hostInvite.criado})
+  assert.ok(!(await panel(owner)).includes(own))
+  await hostAgent(personal)
+  await api(b,'convidar_pessoa',{destino:'equipe',login:'Fora'},403)
+  await api(c,'convidar_pessoa',{destino:single,login:'Fora'},403)
+  await api(c,'criar_sala',{nome:'Oculta',espaco:'equipe'},403)
+  await api(c,'sala',{sala:team},404)
+  await api(b,'sala',{sala:personal},404)
+  await api(b,'preparar_exclusao',{sala:team},403)
+  await api(c,'enviar',{sala:single,texto:'oi'})
+  assert.equal((await api(owner,'ler',{sala:single})).mensagens[0].autor,'Caio')
+  await api(b,'enviar',{sala:team,texto:'Olá, time'})
+  assert.equal((await api(owner,'ler',{sala:team})).mensagens[0].autor,'Bia')
+  const agentB=await agent(b,own)
+  await agentB(own)
+  await agentB(personal,true)
+  const denied=await call('/download?sala='+personal+'&id=123',{method:'POST',headers:{origin,'x-roda-ui':'1',cookie:b}})
+  assert.equal(denied.status,404)
+  console.log('OK cadastro e login GitHub simulado, PKCE, convite obrigatório, equipe, salas privadas e convite individual')
+  await api(owner,'retirar_pessoa',{destino:'equipe',pessoa:bia.id,criado:bia.criado})
+  await api(b,'painel',{},401)
+  await login('Bia',403)
+  await agentB(own,true)
+  assert.deepEqual(await panel(c),[single])
+  await api(owner,'retirar_pessoa',{destino:single,pessoa:caio.id,criado:caio.criado})
+  await api(c,'painel',{},401)
+  console.log('OK isolamento de papéis, Drive, MCP, remoção de integrantes e encerramento de sessão')
+}finally{await mf.dispose()}

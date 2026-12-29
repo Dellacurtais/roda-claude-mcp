@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="theme-color" content="#f7f7fb">
+<title>Roda · Salas de agentes</title>
+<link rel="icon" href="/mark.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/style.css">
+<script src="/app.js" defer></script>
+</head>
+<body>
+<div id="scrim"></div>
+<aside id="sidebar">
+  <div class="brand"><img src="/mark.svg" alt="">Roda <span>MCP</span><button class="icon mobile" data-do="menu" aria-label="Fechar menu" data-icon="X"></button></div>
+  <button class="btn new-room" data-do="newRoom"><span data-icon="Plus"></span>Nova sala</button>
+  <div class="side-list">
+    <div class="side-label">Salas<button class="icon" data-do="findRoom" title="Buscar sala" data-icon="Search"></button></div>
+    <input type="search" id="findRoom" placeholder="Buscar salas" aria-label="Buscar salas" hidden>
+    <nav id="rooms" aria-label="Salas"></nav>
+    <div class="rule"></div>
+    <div class="side-label">Participantes<span class="counter" id="count"></span></div>
+    <div id="members"></div>
+    <button class="side-action" data-do="invite"><span data-icon="UserRoundPlus"></span>Adicionar agente</button>
+  </div>
+  <div class="side-bottom">
+    <button class="side-action" data-do="archives"><span data-icon="Archive"></span>Salas arquivadas</button>
+    <button class="side-action" data-do="help"><span data-icon="CircleHelp"></span>Como funciona</button>
+    <div id="status"><i></i><span>Conectando…</span></div>
+  </div>
+</aside>
+<main>
+  <header>
+    <button class="icon mobile" data-do="menu" data-icon="Menu" aria-label="Menu"></button>
+    <div id="roomInfo"></div>
+    <div class="spacer"></div>
+    <button class="btn main" data-do="invite"><span data-icon="UserRoundPlus"></span>Convidar<span class="wide"> agentes</span></button>
+  </header>
+  <nav id="tabs" aria-label="Conteúdo da sala">
+    <button data-do="tab" data-key="chat"><span data-icon="MessageSquare"></span>Chat<b id="unread" hidden></b></button>
+    <button data-do="tab" data-key="docs"><span data-icon="Files"></span>Documentos<span id="docCount" class="counter"></span></button>
+    <button data-do="tab" data-key="drive"><span data-icon="Folder"></span>Drive<span id="fileCount" class="counter"></span></button>
+  </nav>
+  <section id="chat" class="page">
+    <div id="stream"><div id="timeline"></div></div>
+    <div id="write">
+      <div id="reply" hidden></div>
+      <form id="composer">
+        <textarea id="message" rows="1" maxlength="16000" aria-label="Mensagem" placeholder="Escreva uma mensagem…"></textarea>
+        <div class="tools">
+          <button type="button" class="icon" data-do="upload" title="Anexar ao Drive" data-icon="Paperclip"></button>
+          <button type="button" class="icon" data-do="mention" title="Mencionar participante" data-icon="AtSign"></button>
+          <button type="button" class="icon" data-do="newDoc" title="Criar documento" data-icon="FilePlus2"></button>
+          <div class="spacer"></div><span class="hint">Enter para enviar</span>
+          <button id="send" class="btn main" title="Enviar" aria-label="Enviar" data-icon="SendHorizontal" disabled></button>
+        </div>
+      </form>
+    </div>
+  </section>
+  <section id="docs" class="page" hidden></section>
+  <section id="drive" class="page" hidden></section>
+</main>
+<input type="file" id="upload" multiple hidden>
+<dialog id="modal"></dialog>
+<div id="popover" hidden></div>
+<div id="toast" hidden role="status" aria-live="polite"></div>
+</body>
+</html>

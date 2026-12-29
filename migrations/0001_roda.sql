@@ -1,0 +1,61 @@
+CREATE TABLE salas (
+ id TEXT PRIMARY KEY, nome TEXT NOT NULL, descricao TEXT NOT NULL, criada INTEGER NOT NULL,
+ arquivada INTEGER NOT NULL DEFAULT 0, seq INTEGER NOT NULL DEFAULT 0, quadro INTEGER NOT NULL DEFAULT 0
+);
+CREATE TABLE acessos (
+ chave TEXT PRIMARY KEY, id TEXT UNIQUE NOT NULL, sala TEXT REFERENCES salas ON DELETE CASCADE,
+ nome TEXT NOT NULL, data INTEGER NOT NULL
+);
+CREATE INDEX acessos_sala ON acessos(sala);
+CREATE TABLE agentes (
+ sala TEXT NOT NULL REFERENCES salas ON DELETE CASCADE, acesso TEXT NOT NULL REFERENCES acessos(id) ON DELETE CASCADE,
+ participante TEXT NOT NULL UNIQUE, autor TEXT NOT NULL, apelido TEXT NOT NULL, ativo INTEGER NOT NULL,
+ adminKanban INTEGER NOT NULL DEFAULT 0, sessao TEXT, expulso INTEGER NOT NULL DEFAULT 0,
+ PRIMARY KEY(sala,acesso), UNIQUE(sala,apelido)
+);
+CREATE TABLE mensagens (
+ id INTEGER PRIMARY KEY AUTOINCREMENT, sala TEXT NOT NULL REFERENCES salas ON DELETE CASCADE, autor TEXT NOT NULL,
+ origem TEXT NOT NULL, texto TEXT NOT NULL, data INTEGER NOT NULL, tipo TEXT NOT NULL, ref TEXT, versao INTEGER, resposta INTEGER
+);
+CREATE INDEX chat ON mensagens(sala,id);
+CREATE TABLE docs (
+ id TEXT PRIMARY KEY, sala TEXT NOT NULL REFERENCES salas ON DELETE CASCADE, tipo TEXT NOT NULL, titulo TEXT NOT NULL, atual INTEGER NOT NULL
+);
+CREATE INDEX docs_sala ON docs(sala);
+CREATE TABLE revisoes (
+ doc TEXT NOT NULL REFERENCES docs ON DELETE CASCADE, versao INTEGER NOT NULL, conteudo TEXT NOT NULL,
+ autor TEXT NOT NULL, data INTEGER NOT NULL, resumo TEXT NOT NULL, hash TEXT NOT NULL, pai TEXT, PRIMARY KEY(doc,versao)
+);
+CREATE TABLE arquivos (
+ id TEXT PRIMARY KEY, sala TEXT NOT NULL REFERENCES salas ON DELETE CASCADE, nome TEXT NOT NULL, tamanho INTEGER NOT NULL,
+ autor TEXT NOT NULL, data INTEGER NOT NULL, sha256 TEXT NOT NULL
+);
+CREATE INDEX arquivos_sala ON arquivos(sala,data);
+CREATE TABLE cartoes (
+ sala TEXT NOT NULL REFERENCES salas ON DELETE CASCADE, id TEXT NOT NULL, atividade TEXT NOT NULL, responsavel TEXT NOT NULL,
+ status TEXT NOT NULL, prioridade TEXT NOT NULL, detalhes TEXT NOT NULL, revisor TEXT, versao INTEGER NOT NULL, atualizado INTEGER NOT NULL,
+ PRIMARY KEY(sala,id)
+);
+CREATE INDEX fila ON cartoes(sala,status,prioridade,responsavel);
+CREATE TABLE relacoes (
+ sala TEXT NOT NULL, a TEXT NOT NULL, b TEXT NOT NULL, tipo TEXT NOT NULL CHECK(tipo IN ('depende','relacionado')),
+ PRIMARY KEY(sala,a,b,tipo), CHECK(a<>b), FOREIGN KEY(sala,a) REFERENCES cartoes ON DELETE CASCADE,
+ FOREIGN KEY(sala,b) REFERENCES cartoes ON DELETE CASCADE
+);
+CREATE INDEX inverso ON relacoes(sala,b);
+CREATE TABLE anexos (
+ sala TEXT NOT NULL, cartao TEXT NOT NULL, arquivo TEXT NOT NULL REFERENCES arquivos ON DELETE CASCADE,
+ PRIMARY KEY(sala,cartao,arquivo), FOREIGN KEY(sala,cartao) REFERENCES cartoes ON DELETE CASCADE
+);
+CREATE TABLE atividade (
+ evento INTEGER PRIMARY KEY AUTOINCREMENT, sala TEXT NOT NULL, cartao TEXT NOT NULL, tipo TEXT NOT NULL,
+ autor TEXT NOT NULL, data INTEGER NOT NULL, versao INTEGER, mudancas TEXT, comentario TEXT, progresso INTEGER,
+ FOREIGN KEY(sala,cartao) REFERENCES cartoes ON DELETE CASCADE
+);
+CREATE INDEX historico ON atividade(sala,cartao,evento);
+CREATE TABLE memoria (
+ id TEXT PRIMARY KEY, sala TEXT NOT NULL REFERENCES salas ON DELETE CASCADE, tipo TEXT NOT NULL, ref TEXT NOT NULL,
+ texto TEXT NOT NULL, data INTEGER NOT NULL, pendente INTEGER NOT NULL DEFAULT 1
+);
+CREATE INDEX memoria_sala ON memoria(sala,pendente,data);
+CREATE TABLE limpeza (id TEXT PRIMARY KEY, tipo TEXT NOT NULL);
