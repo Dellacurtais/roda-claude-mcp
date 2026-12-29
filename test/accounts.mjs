@@ -202,6 +202,7 @@ try{
   assert.equal((await api(owner,'despertar_web',wake)).estado,'agrupando')
   await api(c,'despertar_web',wake,404)
   console.log('OK somente o dono do vínculo pode gerar, consultar e reservar o chamado')
+  await (await import('./web-calls.mjs')).testCalls({db,call,api,owner,guest:b})
   const agentB=await agent(b,own)
   await agentB(own)
   await agentB(personal,true)

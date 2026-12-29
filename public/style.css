@@ -671,6 +671,7 @@ dialog.pc-modal{width:min(610px,calc(100% - 24px))}
 .invite-dialog .cloud-key>:first-child{min-width:0;overflow-wrap:anywhere}
 .invite-team{display:grid;gap:10px;min-width:0;padding:14px;background:#f6f5ff;border:1px solid #e8e4fb;border-radius:12px}
 .invite-team>b{font-size:13px;color:var(--dark)}
+.invite-team [data-do=toggleRelay][data-active=true]{color:var(--violet);border-color:#c9c6d9}
 .invite-options{max-height:175px;overflow:auto}
 .invite-options .cloud-key{padding:8px 0}
 .invite-options .cloud-key:first-child{padding-top:0}

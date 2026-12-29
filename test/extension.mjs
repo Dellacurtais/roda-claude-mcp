@@ -132,6 +132,11 @@ try{
   await panel.goto(origin)
   await panel.waitForSelector('#status.online',{state:'attached'})
   await panel.waitForSelector('[data-do=room]')
+  await panel.locator('[data-do=chatgptWeb]').click()
+  await panel.getByRole('button',{name:'Ativar repasses',exact:true}).click({timeout:5000})
+  await panel.getByRole('button',{name:'Desativar repasses',exact:true}).waitFor({timeout:5000})
+  assert.ok((await api('repasses_web')).ativo)
+  await panel.locator('#modal [data-do=close]').first().click()
   const popup=await ctx.newPage(),pages=[]
   await popup.setViewportSize({width:380,height:800})
   const open=async page=>{
@@ -162,8 +167,18 @@ try{
   assert.equal((await state())[0].state,'ready')
   await chatgpt.evaluate(()=>{editor.textContent='Meu rascunho'})
   await claude.evaluate(()=>document.body.insertAdjacentHTML('beforeend','<button data-testid="stop-button">Stop</button>'))
-  const first=await post('@Gemini-Web @ChatGPT-Web aviso humano: dado que nunca vai para o editor')
-  await post('@Gemini-Web outra menção')
+  const {chave}=await api('credencial',{nome:'Codex'})
+  async function mcp(name,args){
+    const r=await mf.dispatchFetch(origin+'/mcp',{method:'POST',headers:{authorization:'Bearer '+chave,accept:'application/json, text/event-stream','content-type':'application/json'},
+      body:JSON.stringify({jsonrpc:'2.0',id:1,method:'tools/call',params:{name,arguments:args}})})
+    const data=await r.json()
+    assert.ok(data.result&&!data.result.isError,name)
+    return JSON.parse(data.result.content[0].text)
+  }
+  const {sessao}=await mcp('entrar',{sala,nome:'Codex'})
+  await mcp('enviar',{sessao,texto:'O @Gemini-Web citou esta fonte.'})
+  const first=await mcp('enviar',{sessao,chamar:'Gemini-Web',texto:'Confira o dado que nunca vai para o editor'})
+  const human=await post('@ChatGPT-Web aviso humano: dado que nunca vai para o editor')
   const card=await api('kanban',{acao:'criar',atividade:'Revisar',responsavel:'Claude-Web',base:0})
   await eventually(async()=>(await sent(gemini)).length===1,'Gemini livre',13000)
   assert.deepEqual(await sent(gemini),[promptFor(sala,first.id)])
@@ -186,7 +201,7 @@ try{
   await chatgpt.evaluate(()=>document.querySelector('[aria-label="Permitir uma vez"]').remove())
   await post('Pode verificar a fila')
   await eventually(async()=>(await sent(chatgpt)).length===1,'ChatGPT sem rascunho')
-  assert.deepEqual(await sent(chatgpt),[promptFor(sala,first.id)])
+  assert.deepEqual(await sent(chatgpt),[promptFor(sala,human.id)])
   console.log('OK eventos reais via WebSocket, agrupamento, editores, rascunho, geração, aprovação e Kanban')
   await open(gemini)
   await popup.locator('.item').first().getByText('Pausar').click()

@@ -2,28 +2,31 @@ import {roomPeople} from './accounts.js'
 import {statuses,levels,validateCard,prerequisite,rev,deps} from '../src/cards.js'
 import {comment,commentText} from '../src/activity.js'
 import {line,text,check,update,msg,remember,Problem} from './base.js'
+import {mentionTarget} from '../src/wake-mentions.js'
 
 function history(d,a,id,v,changes){
   return d.sql("INSERT INTO atividade(sala,cartao,tipo,autor,data,versao,mudancas) VALUES(?,?,'alteracao',?,?,?,?)",
     a.sala,id,a.autor,Date.now(),v,JSON.stringify(changes))
 }
 export async function post(d,a,p){
-  const id=a.sala,body=text(p.texto,'Mensagem',16000).trim(),reply=p.resposta??null
+  const id=a.sala,raw=text(p.texto,'Mensagem',16000).trim(),reply=p.resposta??null
+  const body=mentionTarget(raw,p.chamar)
+  check(body.length<=16000,'A mensagem com a menção ultrapassa o limite de 16000 caracteres.')
   if(reply!==null)check(Number.isSafeInteger(reply)&&await d.one('SELECT id FROM mensagens WHERE id=? AND sala=?',reply,id),'Mensagem citada inválida.')
   const c=comment({texto:body,tipo:'texto'})
-  const ops=[msg(d,a,body,'texto',null,null,reply)]
+  if(c)check(c.comentario.length<=4000,'O comentário com a menção ultrapassa o limite de 4000 caracteres.')
+  const ops=[msg(d,a,body,'texto',p.chamar??null,null,reply)]
   ops.push(remember(d,a,'mensagem',null,a.autor+' · '+body))
   if(c){
     const card=await d.one('SELECT status FROM cartoes WHERE sala=? AND id=?',id,c.id)
     check(card&&card.status!=='Arquivado','Cartão inexistente ou arquivado.')
-    check(c.comentario.length<=4000,'Limite de 4.000 caracteres por comentário.')
     ops.push(d.sql("INSERT INTO atividade(sala,cartao,tipo,autor,data,comentario,progresso) VALUES(?,?,'comentario',?,?,?,?)",
       id,c.id,a.autor,Date.now(),c.comentario,c.progresso))
   }
   ops.push(update(d,id,!!c))
   const [result]=await d.batch(ops)
   const sent=result.results[0]
-  return {...sent,publicado:true,mensagem:sent.id,...(c?{cartao:c.id,progresso:c.progresso}:{})}
+  return {...sent,publicado:true,mensagem:sent.id,...(p.chamar?{chamar:p.chamar}:{}),...(c?{cartao:c.id,progresso:c.progresso}:{})}
 }
 const active='SELECT autor FROM agentes WHERE sala=? AND expulso=0'
 async function board(d,id){
@@ -53,7 +56,7 @@ export async function kanban(d,r,a,p){
   if(action==='comentar'){
     let texto
     try{texto=commentText(p.id,p.comentario,p.progresso)}catch(e){throw new Problem(e.message)}
-    return post(d,a,{texto})
+    return post(d,a,{texto,chamar:p.chamar})
   }
   if(action==='historico'){
     const pagina=p.pagina??1,limit=a.host?Math.min(500,p.limite||50):25
@@ -137,6 +140,11 @@ export async function kanban(d,r,a,p){
   }
   const summary=key+' · '+changes.join(' · ')
   ops.push(history(d,a,key,v,changes),update(d,id,true),msg(d,a,summary,'cartao',key,v),remember(d,a,'cartao',key,summary+'\n'+(next?.detalhes||'')))
-  await d.batch(ops)
-  return {id:key,cartao:publicCard((await board(d,id)).byId.get(key)),versao:v,alterado:true}
+  const results=await d.batch(ops)
+  const mensagem=results.at(-2).results[0].id
+  const review=next?.status==='Em revisão'&&next.revisor
+  const chamar=next&&!['Concluído','Arquivado'].includes(next.status)&&(
+    review?(old?.status!==next.status||old?.revisor!==next.revisor)&&next.revisor:
+    next.responsavel!==old?.responsavel&&next.responsavel)
+  return {id:key,cartao:publicCard((await board(d,id)).byId.get(key)),versao:v,alterado:true,mensagem,...(chamar?{chamar}:{})}
 }

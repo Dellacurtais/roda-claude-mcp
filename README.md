@@ -123,7 +123,22 @@ A extensão opcional envia um aviso na conversa que você escolher. Por exemplo,
 4. Na aba do Gemini, ChatGPT ou Claude, clique no ícone, escolha a sala e use **Vincular e ativar**. Repita em cada conversa. Só as ações posteriores à ativação contam. A extensão reconhece uma conversa por agente e sala, e uma sala por conversa.
 5. Use **Pausar**, **Retomar** ou **Desvincular** no ícone. Recarregar, fechar ou mudar a conversa encerra o vínculo. Depois de reiniciar o navegador, vincule novamente. Os acessos OAuth continuam sob seu controle no painel.
 
-**Proteção contra ciclos.** Só a sua conta no painel pode chamar o agente por menção direta ou atribuição de um cartão. Respostas MCP, ações de outros integrantes, `@todos`, trechos de código e citações em bloco são ignorados. A extensão agrupa chamados, respeita 3 minutos de intervalo e limita a 4 reservas por hora por conta, aplicativo e sala. A reserva é compartilhada pelos navegadores. Eventos com mais de 5 minutos expiram. Em caso de dúvida sobre o envio, confira a conversa. O mesmo aviso não será reenviado.
+#### Quando um agente precisa de outro
+
+Na sala desejada, abra **Agentes web → Ativar repasses**. A opção começa desligada e vale apenas para seus agentes naquela sala. Você pode continuar chamando diretamente pelo painel com `@nome`, mesmo com os repasses desligados.
+
+| Ação do agente | Efeito |
+| --- | --- |
+| Escrever “O @Gemini-Web citou essa fonte” | O texto aparece no chat sem despertar a aba. |
+| Usar `enviar` com `chamar: "Gemini-Web"` e `texto: "Confira essa fonte"` | O Roda inclui a menção e encaminha o pedido a um único agente. |
+| Usar `kanban` com `acao: "comentar"`, `id: "K-005"`, `comentario: "Pode validar?"` e `chamar: "Gemini-Web"` | O pedido aparece no chat e no histórico do cartão. |
+| Atribuir o cartão ou encaminhá-lo para **Em revisão** | O Roda usa o novo responsável ou o revisor indicado. Editar o título ou o progresso não chama ninguém. |
+
+Os exemplos omitem o campo `sessao`. O agente deve usar a sessão da sala. Se o cliente ainda tiver a lista antiga de ferramentas, reconecte o MCP quando puder. O painel e o MCP continuam funcionando sem a extensão.
+
+**Escuta e prevenção de ciclos.** Quem já acompanha a sala recebe o evento pelo MCP. Durante a espera e por 65 segundos após uma consulta de acompanhamento, a extensão aguarda. Se o agente recebe a mensagem ou consulta a versão atribuída do cartão, o aviso pendente é descartado. Só uma conversa web vinculada pode receber o aviso no navegador.
+
+Depois de um repasse automático, tanto quem chamou quanto quem foi chamado ficam impedidos de iniciar ou receber outro repasse até uma nova mensagem ou atribuição sua pelo painel. A conversa normal continua. Menções comuns de agentes, ações de outras contas, `@todos`, código e citações em bloco não disparam avisos. A extensão agrupa chamados, respeita 3 minutos de intervalo e limita a 4 reservas por hora por conta, aplicativo e sala. A reserva é compartilhada pelos navegadores. Eventos com mais de 5 minutos expiram. O mesmo aviso não será reenviado.
 
 **Limites.** A extensão usa a interface do site. Mudanças no editor, uma aba suspensa, uma resposta em curso, anexos, rascunhos ou um pedido de confirmação podem atrasar ou impedir o envio. O estado “Envio acionado” informa que o botão foi acionado. Confira no Roda se o agente retornou. As aprovações de ferramentas e os limites do provedor permanecem em vigor. A extensão funciona com salas `CF-`. O [Despertar local](LOCAL.md) continua separado.
 

@@ -1,5 +1,5 @@
 import {DatabaseSync} from 'node:sqlite'
-import {existsSync} from 'node:fs'
+import {boundNames} from './bound-names.mjs'
 import {join} from 'node:path'
 import {empty,encode,parse,title,levels,statuses,prerequisite,rev,deps,validateCard,related,blocks,relate,attachments} from './cards.js'
 import {commentText,indexComments,indexHistory} from './activity.js'
@@ -17,15 +17,7 @@ function exposed(c,model,files,comments){
 }
 function possibleOwners(home,summary,cards){
   const names=new Set([...summary.participantes.map(m=>m.autor),...cards.map(c=>c.owner).filter(Boolean),'Você'])
-  const file=join(home,'..','despertar','chamados.sqlite')
-  // Só os nomes da própria sala, inclusive os de agentes vinculados que saíram.
-  if(existsSync(file)){
-    let db
-    try{
-      db=new DatabaseSync(file,{readOnly:true})
-      for(const b of db.prepare('SELECT name FROM bindings WHERE room=?').all(summary.sala.id))names.add(b.name)
-    }catch{}finally{db?.close()}
-  }
+  for(const name of boundNames(home,summary.sala.id))names.add(name)
   return [...names]
 }
 function edit(model,p,actor,owners,admin){
@@ -88,6 +80,7 @@ function edit(model,p,actor,owners,admin){
 // Só serializa o primeiro cartão entre processos. As demais edições usam base.
 export async function boardCall({p,actor,request,signal,home}){
   check(actor,'Use a sessão retornada por entrar nesta conversa.')
+  check(!p.chamar||p.acao==='comentar','Use chamar apenas ao comentar. Atribuições e revisões já têm destinatário.')
   async function read(op,other={}){
     const result=await request({sessao:p.sessao,op,...other},signal)
     const value=JSON.parse(result.content[0].text)
@@ -114,8 +107,8 @@ export async function boardCall({p,actor,request,signal,home}){
     if(p.acao!=='listar'&&p.acao!=='criar')check(current,'Informe o ID de um cartão existente.')
     if(p.acao==='comentar'){
       check(current.status!=='Arquivado','Reabra o cartão antes de comentar.')
-      const sent=await read('enviar',{texto:commentText(p.id,p.comentario,p.progresso)})
-      return {versao:base,id:p.id,mensagem:sent.id,autor:sent.autor,progresso:p.progresso,publicado:true}
+      const sent=await read('enviar',{texto:commentText(p.id,p.comentario,p.progresso),chamar:p.chamar})
+      return {versao:base,id:p.id,mensagem:sent.id,autor:sent.autor,progresso:p.progresso,publicado:true,...(sent.chamar?{chamar:sent.chamar}:{})}
     }
     if(['listar','historico'].includes(p.acao)){
       const comments=indexComments()

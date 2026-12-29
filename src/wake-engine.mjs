@@ -135,8 +135,9 @@ export function createEngine({db,api,adapters,clock=Date.now}){
       return result
     }finally{await delivery.close?.().catch(()=>{})}
   }
-  async function targets(m,room){
+  async function targets(m,room,human){
     if(m.tipo==='texto'){
+      if(!human)return validName(m.ref)?new Map([[fold(m.ref),'Chamado direto']]):new Map()
       if(comment(m))return new Map()
       const names=mentions(m.texto)
       return new Map([...names].map(name=>[name,name==='todos'?'Menção a todos':'Menção direta']))
@@ -155,7 +156,7 @@ export function createEngine({db,api,adapters,clock=Date.now}){
     const state=config(room)
     const sender=human?null:binding(room,fold(m.autor))
     if(!human&&(!state.relay||!sender?.enabled||sender.client!==m.origem||state.grantTo!==sender.alias||m.data<state.expires-10*minute||clock()>=state.expires))return
-    const direct=await targets(m,room)
+    const direct=await targets(m,room,human)
     const everyone=direct.has('todos')
     if(human)clear(room)
     if(!human&&everyone)return

@@ -1,4 +1,6 @@
 import { DatabaseSync } from 'node:sqlite'
+import {callName,mentionTarget} from './wake-mentions.js'
+import {boundNames} from './bound-names.mjs'
 import { randomBytes, randomUUID, createHash } from 'node:crypto'
 import { diffLines } from 'diff'
 import path from 'node:path'
@@ -31,7 +33,7 @@ export function fileName(s) {
   return name
 }
 const sqlDoc = 'SELECT d.id,d.titulo,d.tipo,r.versao,r.autor,r.data,r.resumo,r.hash,r.pai FROM docs d JOIN revisoes r ON d.id=r.doc AND d.atual=r.versao'
-const sqlChat = 'SELECT m.id,m.autor,m.origem,m.texto,m.data,m.tipo,m.ref,m.versao,m.resposta,p.autor AS citado_autor,substr(p.texto,1,180) AS citado FROM mensagens m LEFT JOIN mensagens p ON m.resposta=p.id'
+const sqlChat = "SELECT m.id,m.autor,m.origem,m.texto,m.data,m.tipo,m.ref,m.versao,m.resposta,CASE WHEN m.tipo='texto' THEN m.ref END AS chamar,p.autor AS citado_autor,substr(p.texto,1,180) AS citado FROM mensagens m LEFT JOIN mensagens p ON m.resposta=p.id"
 const sqlDrive = 'SELECT id,nome,tamanho,autor,data,sha256 FROM arquivos'
 export class Store {
   constructor(home, notify){
@@ -194,12 +196,18 @@ export class Store {
     return {mensagens:rows,cursor,mais:more}
   }
   post(a,p,tipo='texto',ref=null,versao=null){
-    const msg=text(p.texto,'Mensagem',16000).trim()
+    if(tipo==='texto'&&p.chamar!=null){
+      ref=callName(p.chamar,a.autor,this.members(a.sala).map(m=>m.autor))
+        ??callName(p.chamar,a.autor,boundNames(this.home,a.sala))
+      check(ref,'Escolha um único outro agente desta sala para chamar.')
+    }
+    const msg=mentionTarget(text(p.texto,'Mensagem',16000).trim(),tipo==='texto'&&ref)
+    check(msg.length<=16000,'A mensagem com a menção ultrapassa o limite de 16000 caracteres.')
     if(p.resposta!=null)check(this.one('SELECT 1 FROM mensagens WHERE id=? AND sala=?',pos(p.resposta),a.sala),'Mensagem citada não existe nesta sala.',404)
     const id=this.run('INSERT INTO mensagens(sala,autor,origem,texto,data,tipo,ref,versao,resposta) VALUES(?,?,?,?,?,?,?,?,?)',a.sala,a.autor,a.origem,msg,Date.now(),tipo,ref,versao,p.resposta??null).lastInsertRowid
     // Only a committed change wakes a reader.
     queueMicrotask(()=>this.notify(a.sala,'mensagens'))
-    return {id,autor:a.autor}
+    return {id,autor:a.autor,...(tipo==='texto'&&ref?{chamar:ref}:{})}
   }
   document(sala,id){
     const doc=this.one(sqlDoc+' WHERE d.sala=? AND d.id=?',sala,String(id))

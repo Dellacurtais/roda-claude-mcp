@@ -99,11 +99,11 @@ function simulated(){
     await step()
     assert.equal(calls.length,3)
     await action('relay',{value:true})
-    add('@Claude');add('@Codex',a);add('@Claude',b);add('@Antigravity',b);add('@Antigravity',a)
+    add('@Claude');add('@Antigravity citou isso',a);add('@Codex',a,'texto',{ref:'Codex'});add('@Claude',b,'texto',{ref:'Claude'});add('@Antigravity',b);add('@Antigravity',a)
     await step()
     assert.equal(calls.length,5)
     advance()
-    for(let i=0;i<20;i++){add('@Codex',a);add('@Antigravity',b);add('@Claude',c)}
+    for(let i=0;i<20;i++){add('@Codex',a,'texto',{ref:'Codex'});add('@Antigravity',b,'texto',{ref:'Antigravity'});add('@Claude',c,'texto',{ref:'Claude'})}
     await step()
     assert.equal(calls.length,5)
     add('@Claude');await step()

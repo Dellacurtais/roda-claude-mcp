@@ -1,6 +1,18 @@
 import {marked} from 'marked'
 
 const fold=s=>s.normalize('NFC').toLowerCase()
+export function callName(value,author,participants){
+  if(typeof value!=='string'||!/^@?[\p{L}\p{N}_-]{1,32}$/u.test(value))return null
+  const who=fold(value.replace(/^@/,''))
+  if(['todos','você','voce','sistema','roda','painel',fold(author)].includes(who))return null
+  return participants.find(n=>fold(n)===who)??null
+}
+export function mentionTarget(text,name){
+  if(!name||mentions(text).has(fold(name)))return text
+  // Keep the card prefix intact so comments still appear in its history.
+  const prefix=text.match(/^\[K-\d{1,8}(?:\s*(?:·|-)\s*\d{1,3}%)?\]\s+/i)?.[0]||''
+  return prefix+'@'+name+' '+text.slice(prefix.length)
+}
 export function mentions(text){
   const result=new Set()
   function visit(nodes){

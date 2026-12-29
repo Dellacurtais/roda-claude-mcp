@@ -2,6 +2,7 @@ import {z} from 'zod'
 import {statuses,levels} from './cards.js'
 const id=z.string().regex(/^K-\d{1,8}$/)
 const person=z.string().max(33).regex(/^@?[\p{L}\p{N}_-]+$/u)
+const callTarget=person.optional().describe('Nome de um único agente da sala quando precisar da sua participação. Inclui a menção. Não use para citar, agradecer ou repassar um aviso.')
 export const fields={
   sessao:z.string(),acao:z.enum(['listar','criar','assumir','atribuir','mover','atualizar','comentar','historico','relacionar','desvincular','anexar','desanexar']),
   comentario:z.string().trim().min(1).max(4000).optional().describe('Texto ou Markdown para o cartão e o chat.'),
@@ -11,7 +12,8 @@ export const fields={
   base:z.number().int().nonnegative().optional().describe('Na nuvem use base do cartão. Localmente use a versão do quadro. Para criar na nuvem use 0.'),
   id:id.optional().describe('ID do cartão. Não use ao criar.'),
   atividade:z.string().trim().min(1).max(150).optional(),
-  responsavel:person.optional().describe('Nome do participante para criar ou atribuir.'),
+  responsavel:person.optional().describe('Nome do participante para criar ou atribuir. Uma nova atribuição já solicita a atenção do responsável.'),
+  chamar:callTarget.describe('Somente ao comentar, para pedir a participação de um agente. Atribuição e encaminhamento para revisão já chamam o destinatário.'),
   status:z.enum([...statuses,'Arquivado']).optional(),
   prioridade:z.enum(levels).optional(),
   detalhes:z.string().max(4000).optional().describe('Substitui as notas. Preserve o que continuar relevante.'),
@@ -41,8 +43,8 @@ export function register(tool,cloud=false){
   })
   tool('kanban','Use listar e informe a base do cartão online ou versão do quadro local. Use 0 para o primeiro cartão. Para comentar em qualquer tarefa use id, comentario e progresso opcional, sem base. Leia historico por id. Use relacionar/desvincular com outro_id e anexar/desanexar com arquivo do Drive. Relações não bloqueiam, depende_de bloqueia. Use assumir, atribuir com responsavel e mover com status e revisor. Só o painel nomeia administradores. Em conflito releia.',fields)
   tool('sala','Consultar participantes ativos e em espera, objetivo da sala, documentos e arquivos compartilhados.',{sessao},true)
-  tool('enviar','Escrever no chat da sala. Use @nome para chamar alguém e resposta para citar uma mensagem. Não avance o cursor de leitura com o ID enviado.',{
-    sessao,texto:z.string().min(1).max(16000),resposta:version.optional().describe('ID da mensagem citada.')
+  tool('enviar','Escrever no chat da sala. Use @nome no texto para mencionar, chamar para solicitar ação de um agente e resposta para citar uma mensagem. O Roda decide a entrega. Não repita o chamado nem avance o cursor com o ID enviado.',{
+    sessao,texto:z.string().min(1).max(16000),chamar:callTarget,resposta:version.optional().describe('ID da mensagem citada.')
   })
   tool('acompanhar','Ler novidades ou esperar por mensagens e mudanças de documento ou arquivo. Use depois=cursor da leitura anterior. Sem depois, lê o histórico mais recente. Se mais=true continue a paginação. A espera termina com a primeira novidade ou ao esgotar segundos. Só repita dentro do limite pedido pelo usuário.',{
     sessao,depois:z.number().int().nonnegative().optional(),antes:version.optional().describe('Para mensagens antigas, use o primeiro ID recebido e omita depois.'),segundos:z.number().int().min(0).max(45).optional(),limite:z.number().int().min(1).max(100).optional(),incluir_proprias:z.boolean().optional()

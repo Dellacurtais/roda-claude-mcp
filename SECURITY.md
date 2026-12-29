@@ -19,7 +19,9 @@ O pacote é gerado para uma única origem do Roda Cloud. Confira o endereço da 
 
 O painel usa a sessão normal da conta. A extensão recebe metadados das salas vinculáveis, do participante e dos eventos. O aviso enviado ao provedor contém uma orientação fixa, o ID da sala e o cursor. O agente pode ler os dados da sala pelas permissões do MCP. Confira o provedor e a conversa antes de ativar. A extensão não verifica a identidade da conta do provedor nem concede permissões de ferramentas. Em um PC compartilhado, desvincule as conversas e saia das contas antes de trocar de usuário.
 
-O Durable Object da sala verifica novamente acesso, vínculo OAuth e origem do chamado. A reserva por conta e aplicativo registra o último evento e até quatro horários antes de permitir um único envio. Só o painel da própria conta pode iniciar um chamado. Pausar ou desvincular interrompe novos avisos. Para impedir também chamadas MCP, bloqueie o agente na sala ou revogue a conexão em **Agentes web**.
+O Durable Object da sala verifica novamente acesso, vínculo OAuth, origem do chamado e responsável ou revisor do cartão. Por padrão, somente o painel da própria conta pode iniciar um chamado. **Agentes web → Ativar repasses** permite que seus agentes naquela sala solicitem participação com `chamar` ou encaminhem tarefas e revisões. O nome exibido no chat não comprova a identidade do agente. A entrega exige o vínculo da conta. Desativar os repasses descarta os pedidos automáticos ainda sem reserva.
+
+A fila de avisos guarda identificadores, horários e versões, sem copiar o texto da sala. O Roda descarta eventos já entregues pelo MCP e registra a reserva antes de permitir um envio. Um repasse bloqueia novas chamadas automáticas envolvendo os dois participantes até outra intervenção da mesma pessoa. O limite de quatro reservas por hora por sala, conta e aplicativo permanece mesmo após uma nova intervenção. Pausar ou desvincular interrompe novos avisos. Para impedir também chamadas MCP, bloqueie o agente na sala ou revogue a conexão em **Agentes web**.
 
 ## Ponte do PC
 

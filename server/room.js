@@ -1,5 +1,6 @@
 import {computer} from './pc.js'
-import {webWake} from './web-wake.js'
+import {WebCalls} from './web-wake.js'
+import {callName} from '../src/wake-mentions.js'
 import {DurableObject} from 'cloudflare:workers'
 import {Db,check,host,digest,uid,update,line,name,failure,Problem,webApp,webForLink,webName} from './base.js'
 import {account,allowKey,visibleRoom,roomView,roomPeople,manager} from './accounts.js'
@@ -11,7 +12,7 @@ import {indexPending,search,cleanup} from './memory.js'
 async function chat(d,a,p){
   const after=p.depois??0,before=p.antes??Number.MAX_SAFE_INTEGER,limit=p.limite??60,asc=p.depois!=null
   check([after,before,limit].every(Number.isSafeInteger)&&after>=0&&before>0&&limit>=1&&limit<=100,'Cursor ou limite inválido.')
-  const rows=await d.all(`SELECT m.*,p.autor citado_autor,substr(p.texto,1,180) citado FROM mensagens m
+  const rows=await d.all(`SELECT m.*,CASE WHEN m.tipo='texto' THEN m.ref END chamar,p.autor citado_autor,substr(p.texto,1,180) citado FROM mensagens m
     LEFT JOIN mensagens p ON p.id=m.resposta AND m.sala=p.sala WHERE m.sala=? AND m.id>? AND m.id<? AND (? OR m.autor<>?)
     ORDER BY m.id `+(asc?'ASC':'DESC')+' LIMIT ?',a.sala,after,before,Number(p.op!=='acompanhar'||!!p.incluir_proprias),a.autor,limit+1)
   const mais=rows.length>limit
@@ -30,7 +31,7 @@ export class Sala extends DurableObject{
     this.waiting=new Map()
     this.local=ctx.storage.sql
     this.local.exec('CREATE TABLE IF NOT EXISTS confirmacao(hash TEXT PRIMARY KEY,seq INTEGER,ate INTEGER)')
-    this.local.exec('CREATE TABLE IF NOT EXISTS despertar_web(destino TEXT PRIMARY KEY,evento INTEGER NOT NULL,horas TEXT NOT NULL)')
+    this.calls=new WebCalls(this.local)
   }
   // Only the per-room mutation/read phase is serialized. Never hold a turn
   // during long polling, AI inference, file streaming or a WebSocket lifetime.
@@ -176,11 +177,12 @@ export class Sala extends DurableObject{
         ON CONFLICT(sala,acesso) DO UPDATE SET ativo=excluded.ativo,sessao=excluded.sessao,adminKanban=excluded.adminKanban`,
         id,access.id,row?.participante||uid(16),autor,autor.toLowerCase(),now,sessao,active?row.adminKanban:0),update(d,id)])
       this.notify(id,'presenca')
-      return {sala:id,autor,sessao,origem:access.nome,retomada:!!row,adminKanban:active&&!!row.adminKanban}
+      const {participante}=await d.one('SELECT participante FROM agentes WHERE sala=? AND acesso=?',id,access.id)
+      return {sala:id,autor,sessao,participante,acesso:access.id,conta:access.conta,origem:access.nome,retomada:!!row,adminKanban:active&&!!row.adminKanban}
     }
     check(row?.sessao&&row.sessao===p.sessao&&row.ativo>now-8*3600000,'Sessão encerrada. Use recuperar.',403)
     if(now-row.ativo>15000)await d.run('UPDATE agentes SET ativo=? WHERE sala=? AND acesso=?',now,id,access.id)
-    return {...row,origem:access.nome}
+    return {...row,origem:access.nome,conta:access.conta}
   }
   async admin(r,p,viewer){
     const d=this.d,id=r.id
@@ -192,6 +194,7 @@ export class Sala extends DurableObject{
         if(p.arquivada)ops.push(d.sql('UPDATE agentes SET sessao=NULL,adminKanban=0 WHERE sala=?',id))
       }else ops.push(d.sql('UPDATE salas SET nome=?,descricao=? WHERE id=?',line(p.nome,'Nome',50),line(p.descricao??'','Objetivo',220,true),id))
       await d.batch(ops)
+      if(p.arquivada)this.local.exec('DELETE FROM chamada_web')
       return d.one('SELECT * FROM salas WHERE id=?',id)
     }
     if(p.op==='admin_kanban'||p.op==='chutar'){
@@ -202,6 +205,7 @@ export class Sala extends DurableObject{
       else check(typeof p.conceder==='boolean'&&p.conceder!==m.adminKanban,'Permissão alterada.',409)
       const op=kick?d.sql('UPDATE agentes SET sessao=NULL,adminKanban=0,expulso=1 WHERE participante=?',m.participante):d.sql('UPDATE agentes SET adminKanban=? WHERE participante=?',Number(p.conceder),m.participante)
       await d.batch([op,update(d,id)])
+      if(kick)this.calls.clearAgent(m.participante)
       return {ok:true,autor:m.autor,adminKanban:!kick&&p.conceder}
     }
     if(p.op==='credencial'){
@@ -267,22 +271,34 @@ export class Sala extends DurableObject{
     check(r,'Sala não encontrada.',404)
     if(p.op==='despertar_web'){
       check(viewer,'Use o painel.',403)
-      return webWake(d,this.local,this.waiting,viewer,p)
+      return this.calls.check(d,this.waiting,viewer,p)
+    }
+    if(p.op==='repasses_web'){
+      check(viewer&&!r.arquivada,'Use o painel em uma sala ativa.',403)
+      return this.calls.settings(viewer.id,p.ativo)
     }
     const a=key===null?{...host(id),viewer,autor:viewer.login,adminKanban:manager(viewer,r)}:await this.agent(r,key,p)
     if(viewer&&!manager(viewer,r))check(['sala','ler','enviar','acompanhar','kanban','documentos','drive','upload','buscar_contexto','chaves','revogar'].includes(p.op),'Apenas o responsável gerencia a sala.',403)
     if(!a.host&&['entrar','recuperar'].includes(p.op)){
-      return {...await this.summary(r,a),...await chat(d,a,{depois:p.depois,limite:20}),sessao:a.sessao,seu_nome:a.autor,retomada:a.retomada,
-        kanban:'Use kanban listar. Para editar, envie base do cartão. Na criação use 0.',despertar:'Apenas acompanhamento explícito. Não envie avisos em loop.'}
+      const latest=this.calls.received(a,p,await chat(d,a,{depois:p.depois,limite:20}))
+      return {...await this.summary(r,a),...latest,sessao:a.sessao,seu_nome:a.autor,retomada:a.retomada,
+        kanban:'Use kanban listar. Para editar, envie base do cartão. Na criação use 0.',despertar:'Use chamar em enviar ou ao comentar para pedir ação. Menções de agentes não despertam. Atribuições e revisões já têm destinatário. Não repasse avisos nem inicie ciclos.'}
     }
     const read=['sala','ler','acompanhar','buscar_contexto','chaves','preparar_exclusao'].includes(p.op)||
       (['documentos','kanban','drive'].includes(p.op)&&['listar','ler','historico','comparar'].includes(p.acao))
     check(!r.arquivada||read||['editar_sala','excluir_sala'].includes(p.op),'Sala arquivada.',403)
+    if(p.chamar!=null){
+      check(p.op==='enviar'||p.op==='kanban'&&p.acao==='comentar','Use chamar apenas em enviar ou ao comentar. Atribuições e revisões já têm destinatário.')
+      const agents=await d.all('SELECT autor FROM agentes WHERE sala=? AND sessao IS NOT NULL AND expulso=0',id)
+      const chamar=callName(p.chamar,a.autor,agents.map(m=>m.autor))
+      check(chamar,'Escolha um único outro agente desta sala para chamar.')
+      p={...p,chamar}
+    }
     let out
     switch(p.op){
       case 'validar':return {ok:true}
       case 'sala':return this.summary(r,a)
-      case 'ler':case 'acompanhar':return chat(d,a,p)
+      case 'ler':case 'acompanhar':return this.calls.received(a,p,await chat(d,a,p))
       case 'buscar_contexto':return {search:true}
       case 'enviar':out=await post(d,a,p);break
       case 'kanban':out=await kanban(d,r,a,p);break
@@ -291,13 +307,20 @@ export class Sala extends DurableObject{
       case 'sair':
         check(!a.host,'Ação de agente.')
         await d.batch([d.sql('UPDATE agentes SET sessao=NULL,adminKanban=0 WHERE participante=?',a.participante),update(d,id)])
+        this.calls.clearAgent(a.participante)
         out={saiu:a.autor};break
       case 'upload':
         check(p.trusted,'Envio inválido.',403)
         out=await add(d,a,p.file);break
       default:check(a.host,'Restrito ao anfitrião.',403);out=await this.admin(r,p,viewer)
     }
+    if(read&&p.op==='kanban'&&p.acao==='listar')this.calls.received(a,p,out)
     if(!read){
+      if((p.op==='enviar'||p.op==='kanban')&&out.mensagem){
+        // Failure of the optional notifier must never retry an existing post.
+        try{await this.calls.record(d,this.waiting,a,p,out)}
+        catch{console.warn('Aviso não registrado para o evento',out.mensagem)}
+      }
       this.notify(id,p.op==='excluir_sala'?'sala_excluida':'mensagens')
       if(['documentos','drive','upload','kanban','enviar'].includes(p.op))this.ctx.waitUntil(this.schedule(id))
     }
@@ -322,8 +345,11 @@ export class Sala extends DurableObject{
         return data
       })
       if(pause){
-        try{await pause}finally{this.waiting.delete(participant);this.notify(id,'presenca')}
-        return {body:await this.turn(()=>this.handle(id,key,p,who))}
+        await pause
+        return {body:await this.turn(async()=>{
+          try{return await this.handle(id,key,p,who)}
+          finally{this.waiting.delete(participant);this.notify(id,'presenca')}
+        })}
       }
       if(first.search&&p.op==='buscar_contexto')return {body:await search(this.d,id,p)}
       return {body:first}
