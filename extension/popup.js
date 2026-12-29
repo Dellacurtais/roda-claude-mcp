@@ -66,7 +66,7 @@ async function render(){
     function show(){
       const link=choices.salas.find(r=>r.sala===select.value)
       $('.primary').disabled=!link
-      $('#consent').textContent=link?'Você autoriza um aviso automático a @'+link.autor+' por menção sua ou tarefa do Kanban. Para aceitar repasses dos seus agentes, use Agentes web no painel.':''
+      $('#consent').textContent=link?'Você autoriza um aviso a @'+link.autor+' quando você marcar o agente, usar @todos ou encaminhar uma tarefa no Kanban. Para aceitar repasses dos seus agentes, use Agentes web no painel.':''
     }
     select.onchange=show
     show()

@@ -63,7 +63,7 @@ export class WebCalls{
         this.sql.exec('DELETE FROM chamada_web WHERE conta=? AND origem IS NOT NULL',conta)
       }
     }
-    return {ativo:!!this.one('SELECT 1 FROM repasse_web WHERE conta=?',conta)}
+    return {ativo:!!this.one('SELECT 1 FROM repasse_web WHERE conta=?',conta),mencaoColetiva:true}
   }
   blocked(conta,from,to){
     return !!this.one('SELECT 1 FROM rodada_web WHERE conta=? AND agente IN (?,?)',conta,from,to)
@@ -80,16 +80,22 @@ export class WebCalls{
       if(out.chamar||!ownerOf(card))sql.exec('DELETE FROM chamada_web WHERE cartao=?',card.id)
     }
     const humanText=human&&(p.op==='enviar'?p.texto:p.acao==='comentar'?p.comentario:null)
-    if(humanText||human&&card&&out.chamar)sql.exec('DELETE FROM rodada_web WHERE conta=?',conta)
-    if(!human&&(!out.chamar||!this.settings(conta).ativo))return
+    if(!human&&(!out.chamar||!this.settings(conta).ativo||
+      this.one("SELECT 1 FROM rodada_web WHERE conta=? AND agente='@todos'",conta)))return
     const names=out.chamar?new Set([alias(out.chamar)]):
       humanText?mentions(humanText.replace(/^📎 .*$/gmu,'')):new Set()
+    const everyone=human&&names.has('todos')
+    // A human broadcast already reaches the whole group. Block new automatic
+    // handoffs until another human action, including from agents in long poll.
+    // The reserved marker cannot collide with a participant ID (random hex).
+    if(everyone)sql.exec("INSERT OR IGNORE INTO rodada_web VALUES(?,'@todos')",conta)
+    else if(humanText||human&&card&&out.chamar)sql.exec('DELETE FROM rodada_web WHERE conta=?',conta)
     if(!names.size)return
     const people=await d.all(`SELECT a.participante,a.autor,a.acesso,a.sala,k.conta,k.data FROM agentes a JOIN acessos k ON k.id=a.acesso
       WHERE a.sala=? AND k.conta=? AND a.expulso=0 AND a.sessao IS NOT NULL`,a.sala,conta)
     for(const row of people){
       const target=row.participante
-      if(!isWeb(row)||!names.has(alias(row.autor))||waiting.has(target))continue
+      if(!isWeb(row)||waiting.has(target)||(!everyone&&!names.has(alias(row.autor))))continue
       if(!human&&(target===a.participante||this.blocked(conta,a.participante,target)))continue
       sql.exec('INSERT OR IGNORE INTO chamada_web VALUES(?,?,?,?,?,?,?,?)',
         target,out.mensagem,conta,human?null:a.participante,now,row.data,card?.id??null,card?.versao??null)

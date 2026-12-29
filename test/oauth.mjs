@@ -205,9 +205,9 @@ async function verifyWake(exec,joined,sala){
   verify((await check({vinculo:'outro'})).estado==='encerrado','identidade incorreta')
   const mention='@'+webName
   for(let i=0;i<4;i++)await exec('enviar',{sessao:joined.sessao,texto:mention+' @Claude-Web @Gemini-Web @ChatGPT-Web'})
-  await host('enviar',sala,{texto:'@todos\n> '+mention+'\n\n`'+mention+'`\n['+mention+'](https://example.org)\n📎 '+mention+'.txt'})
-  verify((await check()).estado==='vazio','mensagens MCP, grupo, citações, nomes de arquivos e links ignorados')
-  const first=await host('enviar',sala,{texto:mention+' confira o plano'})
+  await host('enviar',sala,{texto:'> @todos '+mention+'\n\n`'+mention+'`\n['+mention+'](https://example.org)\n📎 '+mention+'.txt'})
+  verify((await check()).estado==='vazio','mensagens MCP, citações, nomes de arquivos e links ignorados')
+  const first=await host('enviar',sala,{texto:'@todos confiram o plano'})
   await host('enviar',sala,{texto:mention+' e o anexo'})
   const before=await check()
   verify(before.estado==='agrupando'||before.estado==='pronto','agrupamento')

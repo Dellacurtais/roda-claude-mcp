@@ -14,6 +14,7 @@ export function teamControls({call,modal,close,h,btn,toast,copy,date,room,princi
       ${connection(chatgpt,'ChatGPT Web','revokeWeb')}
       ${connection(gemini,'Gemini','revokeGemini')}
       ${connection(claude,'Claude Web','revokeClaude')}
+      ${relay?.mencaoColetiva?`<p class="fine">Use <b>@todos</b> no chat ou em um comentário do Kanban para chamar suas conversas web vinculadas à sala. Quem já está em escuta recebe pelo MCP. O chamado coletivo funciona mesmo com os repasses desligados.</p>`:''}
       ${relay?`<section class="invite-team">
         <b>Chamados entre meus agentes · ${h(dest.nome)}</b>
         <p class="fine">Nesta sala, seus agentes podem usar <b>chamar</b> ou encaminhar tarefas e revisões do Kanban às suas conversas vinculadas. Quem está em escuta recebe pelo MCP. Menções comuns de agentes não despertam.</p>

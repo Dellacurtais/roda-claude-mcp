@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import {randomBytes,createHash} from 'node:crypto'
 import {setTimeout as delay} from 'node:timers/promises'
 
-export async function testCalls({db,call,api,owner,guest}){
+async function setup({db,call,api,owner,guest}){
   const sala=(await api(owner,'criar_sala',{nome:'Chamados',espaco:'equipe'})).id
   const host=(op,p={})=>api(owner,op,{...p,sala})
   async function agent(nome,prefix,viewer=owner){
@@ -38,6 +38,55 @@ export async function testCalls({db,call,api,owner,guest}){
   const empty=async get=>assert.equal((await get()).estado,'vazio')
   const pending=async get=>assert.ok(['agrupando','pronto'].includes((await get()).estado))
   const latest=async()=>(await host('ler')).cursor
+  async function listen(){
+    const promise=gemini.read(await latest(),{segundos:15})
+    for(let i=0;i<40;i++){
+      const {participantes}=await host('sala')
+      if(participantes.some(p=>p.autor===g&&p.esperando))return {promise}
+      await delay(80)
+    }
+    assert.fail('O destinatário não iniciou a escuta')
+  }
+  return {sala,host,g,c,w,desktop,other,gemini,claude,web,G,C,W,empty,pending,listen}
+}
+
+async function everyone(ctx){
+  const {sala,host,c,w,desktop,claude,web,G,C,W,empty,pending,listen}=await setup(ctx)
+  const allEmpty=()=>Promise.all([G,C,W].map(empty))
+  await ctx.api(ctx.guest,'enviar',{sala,texto:'@todos de outra conta'})
+  await host('enviar',{texto:'> @todos\n\n`@todos` [@todos](https://example.org) @todos2 nome@todos.dev\n📎 @todos.txt'})
+  await desktop.send(undefined,'@todos aviso automático')
+  await allEmpty()
+  const {promise}=await listen()
+  const group=await host('enviar',{texto:'@TODOS, @Claude-Web e @todos podem revisar?'})
+  assert.equal((await promise).mensagens[0].id,group.id)
+  await empty(G)
+  await pending(C)
+  await pending(W)
+  await delay(4150)
+  for(const get of [C,W]){
+    const both=await Promise.all([get(group.id),get(group.id)])
+    assert.equal(both.filter(r=>r.estado==='reservado').length,1)
+  }
+  await allEmpty()
+  await host('repasses_web',{ativo:true})
+  await claude.send(w,'Veja o pedido')
+  await web.card('criar',{base:0,atividade:'Segunda chamada',responsavel:c})
+  await desktop.send(c)
+  await allEmpty()
+  await host('enviar',{texto:'Continuem o trabalho.'})
+  await desktop.send(c)
+  assert.equal((await C()).estado,'intervalo')
+  const card=await host('kanban',{acao:'criar',base:0,atividade:'Conferir'})
+  await host('kanban',{acao:'comentar',id:card.id,comentario:'@todos podem olhar?'})
+  assert.equal((await W()).estado,'intervalo')
+  console.log('OK @todos humano no chat e no Kanban, duas abas ociosas, uma em escuta, uma reserva por agente, sem repasses em cadeia')
+}
+
+export async function testCalls(ctx){
+  await everyone(ctx)
+  const {api,guest}=ctx
+  const {sala,host,g,c,w,desktop,other,gemini,claude,web,G,C,W,empty,pending,listen}=await setup(ctx)
   await desktop.send(g)
   await empty(G)
   for(const chamar of ['@todos','@Codex','NãoExiste'])await desktop.exec('enviar',{chamar,texto:'Inválido'},true)
@@ -47,14 +96,7 @@ export async function testCalls({db,call,api,owner,guest}){
   await other.send(g)
   await desktop.send(undefined,'O @Gemini-Web já comentou. @todos')
   await empty(G)
-  const tip=await latest()
-  const live=gemini.read(tip,{segundos:15})
-  for(let i=0;i<40;i++){
-    const {participantes}=await host('sala')
-    if(participantes.some(p=>p.autor===g&&p.esperando))break
-    if(i===39)assert.fail('O destinatário não iniciou a escuta')
-    await delay(80)
-  }
+  const {promise:live}=await listen()
   const direct=await desktop.send('@gemini-web')
   const arrived=await live
   assert.equal(arrived.mensagens[0].texto,'@Gemini-Web Pode verificar?')

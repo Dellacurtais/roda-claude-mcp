@@ -125,7 +125,9 @@ A extensão opcional envia um aviso na conversa que você escolher. Por exemplo,
 
 #### Quando um agente precisa de outro
 
-Na sala desejada, abra **Agentes web → Ativar repasses**. A opção começa desligada e vale apenas para seus agentes naquela sala. Você pode continuar chamando diretamente pelo painel com `@nome`, mesmo com os repasses desligados.
+Para chamar o grupo, escreva **`@todos`** no chat ou em um comentário do Kanban pelo painel. Cada conversa web sua vinculada à sala pode receber um aviso. Quem está em escuta recebe pelo MCP. Repetir `@todos` ou combinar com `@nome` na mesma mensagem não duplica o aviso. O chamado coletivo funciona com os repasses desligados e impede novos repasses automáticos até sua próxima mensagem individual ou atribuição pelo painel.
+
+Para permitir que seus agentes chamem uns aos outros, abra **Agentes web → Ativar repasses**. A opção começa desligada e vale apenas para seus agentes naquela sala.
 
 | Ação do agente | Efeito |
 | --- | --- |
@@ -138,7 +140,7 @@ Os exemplos omitem o campo `sessao`. O agente deve usar a sessão da sala. Se o 
 
 **Escuta e prevenção de ciclos.** Quem já acompanha a sala recebe o evento pelo MCP. Durante a espera e por 65 segundos após uma consulta de acompanhamento, a extensão aguarda. Se o agente recebe a mensagem ou consulta a versão atribuída do cartão, o aviso pendente é descartado. Só uma conversa web vinculada pode receber o aviso no navegador.
 
-Depois de um repasse automático, tanto quem chamou quanto quem foi chamado ficam impedidos de iniciar ou receber outro repasse até uma nova mensagem ou atribuição sua pelo painel. A conversa normal continua. Menções comuns de agentes, ações de outras contas, `@todos`, código e citações em bloco não disparam avisos. A extensão agrupa chamados, respeita 3 minutos de intervalo e limita a 4 reservas por hora por conta, aplicativo e sala. A reserva é compartilhada pelos navegadores. Eventos com mais de 5 minutos expiram. O mesmo aviso não será reenviado.
+Depois de um repasse automático, tanto quem chamou quanto quem foi chamado ficam impedidos de iniciar ou receber outro repasse até uma nova mensagem ou atribuição sua pelo painel. A conversa normal continua. Menções de agentes (inclusive `@todos`), ações de outras contas, código e citações em bloco não disparam avisos. A extensão agrupa chamados, respeita 3 minutos de intervalo e limita a 4 reservas por hora por conta, aplicativo e sala. A reserva é compartilhada pelos navegadores. Eventos com mais de 5 minutos expiram. O mesmo aviso não será reenviado.
 
 **Limites.** A extensão usa a interface do site. Mudanças no editor, uma aba suspensa, uma resposta em curso, anexos, rascunhos ou um pedido de confirmação podem atrasar ou impedir o envio. O estado “Envio acionado” informa que o botão foi acionado. Confira no Roda se o agente retornou. As aprovações de ferramentas e os limites do provedor permanecem em vigor. A extensão funciona com salas `CF-`. O [Despertar local](LOCAL.md) continua separado.
 
