@@ -12,10 +12,7 @@ import {buildExtension} from '../scripts/build-extension.mjs'
 import {conversation,promptFor} from '../extension/common.js'
 import {rate} from '../server/web-wake.js'
 
-const origin='http://127.0.0.1:49771',sala='CF-ABCDE-FGHIJ'
-const tmp=await buildExtension(origin,resolve('build','test-extension'))
-const manifest=JSON.parse(readFileSync(tmp+'/manifest.json'))
-assert.deepEqual(manifest.host_permissions,['http://127.0.0.1/*'])
+const sala='CF-ABCDE-FGHIJ'
 for(const url of ['https://chatgpt.com','https://claude.ai/new','https://gemini.google.com/app',
   'https://gemini.google.com.evil.test/app/aaaaaaab','https://chatgpt.com/share/12345678','https://claude.ai@evil.test/chat/abcd1234'])
   assert.equal(conversation(url),null)
@@ -41,11 +38,11 @@ const token=()=>randomBytes(32).toString('hex'),digest=v=>createHash('sha256').u
 const sid=token(),admin=token()
 const {outputFiles}=await build({entryPoints:['server/worker.js'],format:'esm',platform:'node',target:'es2022',bundle:true,write:false,external:['cloudflare:*']})
 const mf=new Miniflare(convertV4MiniflareOptions({
-  host:'127.0.0.1',port:49771,modules:true,script:outputFiles[0].text,compatibilityDate:'2026-12-25',compatibilityFlags:['nodejs_compat','global_fetch_strictly_public'],
+  host:'127.0.0.1',port:0,modules:true,script:outputFiles[0].text,compatibilityDate:'2026-12-25',compatibilityFlags:['nodejs_compat','global_fetch_strictly_public'],
   d1Databases:['DB'],r2Buckets:['DRIVE'],kvNamespaces:['OAUTH_KV'],durableObjects:{ROOM:{className:'Sala',useSQLite:true}},
   bindings:{ADMIN_HASH:digest(admin)}
 }))
-let ctx
+let ctx,origin
 const api=async(op,args={})=>{
   const res=await mf.dispatchFetch(origin+'/api',{method:'POST',headers:{Authorization:'Bearer '+admin,'Content-Type':'application/json'},body:JSON.stringify({op,sala,...args})})
   assert.equal(res.status,200,op)
@@ -61,6 +58,10 @@ const eventually=async(fn,desc,limit=10000)=>{
   throw Error('Tempo esgotado · '+desc)
 }
 try{
+  origin=(await mf.ready).origin
+  const tmp=await buildExtension(origin,resolve('build','test-extension'))
+  const manifest=JSON.parse(readFileSync(tmp+'/manifest.json'))
+  assert.deepEqual(manifest.host_permissions,['http://127.0.0.1/*'])
   const db=await mf.getD1Database('DB')
   const sql=(q,...args)=>db.prepare(q).bind(...args).run()
   for(const file of readdirSync('migrations').filter(x=>x.endsWith('.sql')).sort()){

@@ -7,7 +7,7 @@ import {fileURLToPath} from 'node:url'
 /** One origin per build. Never include a key, a cookie, or a wildcard host. */
 export async function buildExtension(origin,folder=resolve('build','Roda-Despertar')){
   const u=new URL(origin)
-  const local=origin==='http://127.0.0.1:49771'
+  const local=u.hostname==='127.0.0.1'&&u.protocol==='http:'&&Number(u.port)>=1024
   if(u.origin!==origin||u.hostname.includes('*')||!local&&(u.port||u.protocol!=='https:'))
     throw Error('Use a origem HTTPS do painel sem barra final, ou http://127.0.0.1:49771 para teste.')
   const match=u.protocol+'//'+u.hostname+'/*'
