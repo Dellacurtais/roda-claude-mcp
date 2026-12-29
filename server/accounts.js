@@ -40,7 +40,18 @@ export async function canInvite(d,u,target){
 export async function invitations(d,u,p,lookup){
   const target=p.destino
   await canInvite(d,u,target)
-  if(p.op==='convidar_pessoa'||p.op==='consultar_pessoa'){
+  if(p.op==='convidar_integrante'){
+    // Only the owner can see the roster. Pin the invitation to the selected
+    // account and membership, never resolve a typed handle to a new GitHub ID.
+    check(u.id===principal&&validRoom(target),'Somente o proprietário pode adicionar integrantes a uma sala pessoal.',403)
+    check(typeof p.pessoa==='string'&&typeof p.login==='string'&&Number.isSafeInteger(p.criado),'Escolha um integrante da equipe.')
+    const added=await d.one(`INSERT INTO convites(pessoa,destino,por,criado)
+      SELECT p.id,s.id,s.dono,? FROM pessoas p JOIN convites c ON c.pessoa=p.id JOIN salas s ON s.id=?
+      WHERE c.destino='equipe' AND c.criado=? AND p.id=? AND p.login=? AND p.github IS NOT NULL
+        AND s.dono=? AND p.id<>s.dono AND s.equipe=0 AND s.arquivada=0
+      ON CONFLICT(pessoa,destino) DO NOTHING RETURNING pessoa`,Date.now(),target,p.criado,p.pessoa,p.login,u.id)
+    check(added,'A pessoa já tem acesso ou o cadastro mudou. Confira a sala e a equipe.',409)
+  }else if(p.op==='convidar_pessoa'||p.op==='consultar_pessoa'){
     const g=await lookup(String(p.login||'').trim().replace(/^@/,''))
     if(p.op==='consultar_pessoa')return {login:g.login,github:String(g.id)}
     check(p.github==null||String(g.id)===p.github,'A conta do GitHub mudou. Confira o perfil novamente.',409)

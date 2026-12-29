@@ -8,7 +8,7 @@ const origin='https://roda.test'
 const secret=()=>randomBytes(32).toString('hex')
 const users=['HostTeste','Bia','Caio','Fora'].map((login,i)=>({login,id:i+11,type:'User'}))
 const auth=secret(),clientSecret=secret()
-let restricted=false
+let restricted=false,lookups=0
 const {outputFiles}=await build({entryPoints:['server/worker.js'],format:'esm',platform:'node',target:'es2022',bundle:true,write:false,external:['cloudflare:*']})
 const mf=new Miniflare(convertV4MiniflareOptions({
   modules:true,script:outputFiles[0].text,compatibilityDate:'2026-12-25',compatibilityFlags:['nodejs_compat','global_fetch_strictly_public'],
@@ -25,6 +25,7 @@ const mf=new Miniflare(convertV4MiniflareOptions({
     }
     if(u.origin==='https://api.github.com'){
       if(u.pathname.startsWith('/users/')){
+        lookups++
         const credential=request.headers.get('Authorization')
         if(credential&&credential!=='Bearer test-code-HostTeste')return new Response('',{status:401})
         if(restricted&&!credential)return new Response('',{status:403,headers:{'x-ratelimit-remaining':'0'}})
@@ -137,6 +138,38 @@ try{
   assert.deepEqual(await panel(c),[single])
   const own=(await api(b,'criar_sala',{nome:'Pessoal Bia'})).id
   assert.ok(!(await panel(owner)).includes(own))
+  // A team invitation is not a grant for a personal room. Adding a known
+  // member works even while GitHub is unavailable and changes only one room.
+  restricted=true
+  const before=lookups
+  const add={destino:personal,pessoa:bia.id,criado:bia.criado,login:bia.login}
+  const share=(u,p={},code=409)=>api(u,'convidar_integrante',{...add,...p},code)
+  await share(b,{destino:own},403)
+  await share(c,{},403)
+  await share(owner,{destino:'equipe'},403)
+  await share(owner,{destino:team})
+  await share(owner,{criado:bia.criado-1})
+  await share(owner,{login:caio.login})
+  await share(owner,{pessoa:caio.id,criado:caio.criado,login:caio.login})
+  assert.deepEqual(await api(owner,'listar_pessoas',{destino:personal}),[])
+  if(process.argv.includes('--ui'))await (await import('./invite-ui.mjs')).testInviteUI(origin,owner,call,personal)
+  const [direct]=await share(owner,{},200)
+  assert.equal(direct.id,bia.id)
+  await share(owner)
+  assert.deepEqual(await panel(b),[personal,team,own].sort())
+  assert.deepEqual(await panel(c),[single])
+  const joined=await api(b,'sala',{sala:personal})
+  assert.equal(joined.sala.gerenciar,false)
+  assert.equal(joined.sala.equipe,0)
+  assert.deepEqual(joined.pessoas.map(p=>p.autor),['HostTeste','Bia'])
+  const assignees=async()=>(await api(owner,'kanban',{sala:personal,acao:'listar'})).participantes
+  assert.ok((await assignees()).includes('Bia'))
+  await api(owner,'retirar_pessoa',{destino:personal,pessoa:direct.id,criado:direct.criado})
+  assert.ok(!(await assignees()).includes('Bia'))
+  assert.deepEqual(await panel(b),[team,own].sort())
+  assert.equal(lookups,before)
+  restricted=false
+  console.log('OK convite pela equipe sem consultar GitHub, conta fixa, sala pessoal, duplicata, permissões e revogação')
   const hostAgent=await agent(owner,personal)
   const [hostInvite]=await api(b,'convidar_pessoa',{destino:own,login:'HostTeste'})
   assert.ok((await panel(owner)).includes(own))
@@ -176,6 +209,7 @@ try{
   assert.equal(denied.status,404)
   console.log('OK cadastro e login GitHub simulado, PKCE, convite obrigatório, equipe, salas privadas e convite individual')
   await api(owner,'retirar_pessoa',{destino:'equipe',pessoa:bia.id,criado:bia.criado})
+  await share(owner)
   await api(b,'painel',{},401)
   await login('Bia',403)
   await agentB(own,true)

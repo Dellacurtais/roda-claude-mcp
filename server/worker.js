@@ -61,7 +61,7 @@ async function panel(d,p,owner,ctx,user,req){
   check(p&&typeof p.op==='string','Pedido inválido.')
   if(p.op==='salas_web')return json(await webRooms(d,user,p.app))
   if(p.op==='perfil')return json({login:user.login,principal:user.id===principal,equipe:!!user.equipe,github:!!d.env.GITHUB_OWNER_ID,identidade:user.id})
-  if(['consultar_pessoa','convidar_pessoa','listar_pessoas','retirar_pessoa'].includes(p.op))return json(await invitations(d,user,p,login=>githubPerson(d,req,user,p.destino,login)))
+  if(['consultar_pessoa','convidar_pessoa','convidar_integrante','listar_pessoas','retirar_pessoa'].includes(p.op))return json(await invitations(d,user,p,login=>githubPerson(d,req,user,p.destino,login)))
   if(p.op==='conexao_web'){
     check(webApp(p.app),'Aplicativo inválido.')
     const previous=await d.one('SELECT data FROM acessos WHERE id=? AND sala IS NULL',webApp(p.app,user.id).id)

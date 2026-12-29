@@ -166,7 +166,7 @@ function inviteText(long=false){
 }
 function invite(){
   copyData=inviteText(true)
-  modal(hosted?'Convidar':'Convidar agentes',`${hosted&&s.sala.gerenciar?btn('invitePerson','UserRoundPlus','Convidar pessoa pelo GitHub','btn main full',roomId):''}<p>Cole o convite na conversa de cada agente que vai participar de <b>${h(s.sala.nome)}</b>. Use um cliente com o MCP Roda configurado.</p>
+  modal(hosted?'Convidar':'Convidar agentes',`${hosted&&s.sala.gerenciar?btn('invitePerson','UserRoundPlus','Adicionar pessoa à sala','btn main full',roomId):''}<p>Cole o convite na conversa de cada agente que vai participar de <b>${h(s.sala.nome)}</b>. Use um cliente com o MCP Roda configurado.</p>
   <div class="code-strip"><span>ID da sala</span><code>${roomId}</code>${buttonIcon('copyID','Copy','Copiar ID')}</div>
   <label>Participação<select id="inviteMode"><option value="rodada">Rodada de conversa · até 4 esperas</option><option value="breve">Entrar e se apresentar</option></select></label>
   <textarea id="inviteText" rows="6" readonly aria-label="Convite">${h(copyData)}</textarea>
@@ -294,6 +294,7 @@ function members(){
   }).join('')
   if(s.ocultos)$('#members').insertAdjacentHTML('beforeend',btn('showPresence','Eye','Mostrar ocultos ('+s.ocultos+')','side-action'))
   if(s.anteriores)$('#members').insertAdjacentHTML('beforeend',btn('olderPresence',s.expandido?'ChevronDown':'ChevronRight','Conexões anteriores ('+s.anteriores+')','side-action'))
+  if(hosted&&s.sala.gerenciar)$('#members').insertAdjacentHTML('beforeend',btn('invitePerson','Users','Adicionar pessoa','side-action',roomId))
 }
 function participantView(summary){
   if(summary.presenca===2)return summary
@@ -403,7 +404,7 @@ async function refresh(){
     return init()
   }
   const roomChanged=summary.sala.nome!==s.sala.nome||summary.sala.descricao!==s.sala.descricao
-  const boardChanged=summary.sala.quadro!==s.sala.quadro
+  const boardChanged=summary.sala.quadro!==s.sala.quadro||JSON.stringify(summary.pessoas)!==JSON.stringify(s.pessoas)
   const docsChanged=JSON.stringify(summary.documentos)!==JSON.stringify(s.documentos)
   const filesChanged=summary.arquivos.length!==s.arquivos.length
   s=participantView(summary)
@@ -882,7 +883,8 @@ const actions={
   },'Arquivar'),
   archives,restoreRoom:async id=>{await call('editar_sala',{arquivada:false},id);close();await goRoom(id)},
   tab:key=>{if(key===tab&&tab!=='docs')return;leaveEditor();tab=key;renderTab()},
-  invite,help,close,accessKeys,...teamControls({call,modal,close,h,btn,toast,copy,date}),
+  invite,help,close,accessKeys,...teamControls({call,modal,close,h,btn,toast,copy,date,schedule,
+    room:id=>id?rooms.find(r=>r.id===id):s?.sala,principal:()=>profile.principal}),
   copyKey:async()=>{await copy($('#agentKey').value);close();toast('Cabeçalho copiado')},revokeKey:id=>changeKey(id),releaseKey:id=>changeKey(id,true),
   wake:()=>window.open('http://127.0.0.1:47322/#'+encodeURIComponent(roomId),'_blank','noopener,noreferrer'),
   mobileAccess:()=>window.open('http://127.0.0.1:47323/','_blank','noopener,noreferrer'),
