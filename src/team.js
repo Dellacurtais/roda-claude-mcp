@@ -18,20 +18,77 @@ export function teamControls({call,modal,close,h,btn,toast,copy,date}){
       toast('Entrada por ID revogada')
     },'Revogar acesso')
   }
-  async function manage(target){
+  async function manage(target,verifiedLogin){
     const team=target==='equipe',rows=await call('listar_pessoas',{destino:target},null)
     const list=rows.map(u=>`<div class="cloud-key"><div><b>@${h(u.login)}</b><small>${u.entrou?'Acesso liberado':'Aguardando o primeiro login'}</small></div>${btn('removePerson','UserRoundMinus','Remover','btn',u.id)} </div>`).join('')
     modal(team?'Minha equipe':'Convidar pessoa',`<p>${team?
       'Integrantes podem abrir as conversas atuais e futuras de <b>Minha equipe</b>. As salas pessoais de cada conta ficam separadas.':
       'Este convite dá acesso ao histórico, ao Kanban, aos documentos e ao Drive de <b>'+h(target)+'</b>. As outras salas continuam privadas.'}</p>
-      <label>Usuário do GitHub<input name="login" required maxlength="40" placeholder="@usuario" autocomplete="off" autofocus></label>
+      <label for="inviteLogin">Usuário do GitHub</label>
+      <div class="invite-lookup"><input id="inviteLogin" name="login" required maxlength="40" placeholder="@usuario" autocomplete="off" autofocus>${btn('checkPerson','Search','Conferir')}</div>
+      <div id="inviteFallback" hidden><p class="fine">Use seu login do GitHub para conferir o perfil agora. Ao voltar, revise a conta antes de convidar.</p>${btn('lookupGithub','','Conferir com GitHub','btn full')}</div>
+      <div id="inviteMatch" class="fine" role="status" hidden></div>
       <p class="fine">Depois de liberar o acesso, envie o link abaixo à pessoa. Ela deve entrar com a conta convidada. O Roda não envia e-mail.</p>
       ${btn('copyTeamLink','Copy',team?'Copiar link do painel':'Copiar link da sala','btn full',target)}
       ${list?'<p class="fine">Convites diretos</p>'+list:''}`,async({login})=>{
-        await call('convidar_pessoa',{destino:target,login},null)
+        const github=state.match?.github
+        try{await call('convidar_pessoa',{destino:target,login,github},null)}
+        catch(e){
+          if(!input.isConnected||input.value!==login)return
+          fallback.hidden=!e.details?.conferirGitHub
+          throw e
+        }
+        toast('Acesso liberado para @'+login.trim().replace(/^@/,''))
         await manage(target)
       },'Convidar')
-    current={target,rows}
+    const input=document.querySelector('#inviteLogin'),info=document.querySelector('#inviteMatch')
+    const fallback=document.querySelector('#inviteFallback')
+    const state=current={target,rows,input,info,fallback}
+    input.oninput=()=>{
+      state.match=null
+      info.hidden=true
+      fallback.hidden=true
+      document.querySelector('#formError').hidden=true
+    }
+    if(verifiedLogin){
+      input.value=verifiedLogin
+      await checkPerson(null,document.querySelector('[data-do=checkPerson]'))
+    }
+  }
+  function lookupGithub(){
+    const {target,input}=current
+    const login=input.value.trim().replace(/^@/,'')
+    sessionStorage.setItem('roda.lookup',JSON.stringify({target,login}))
+    location.assign('/auth/github?'+new URLSearchParams({destino:target,conferir:login}))
+  }
+  async function resumeLookup(){
+    const pending=sessionStorage.getItem('roda.lookup')
+    sessionStorage.removeItem('roda.lookup')
+    if(!pending)return
+    const {target,login}=JSON.parse(pending)
+    await manage(target,login)
+  }
+  async function checkPerson(_,button){
+    const state=current,{target,input,info}=state
+    if(!input.reportValidity())return
+    const login=input.value
+    info.hidden=true
+    state.fallback.hidden=true
+    state.match=null
+    document.querySelector('#formError').hidden=true
+    button.disabled=true
+    try{
+      const profile=await call('consultar_pessoa',{destino:target,login},null)
+      if(state!==current||!input.isConnected||input.value!==login)return
+      state.match=profile
+      info.innerHTML='Perfil encontrado · <a href="https://github.com/'+encodeURIComponent(profile.login)+'" target="_blank" rel="noopener noreferrer">@'+h(profile.login)+'</a> · Confira antes de convidar.'
+      info.hidden=false
+    }catch(e){
+      if(input.isConnected&&input.value===login){
+        state.fallback.hidden=!e.details?.conferirGitHub
+        throw e
+      }
+    }finally{button.disabled=false}
   }
   let current
   function removePerson(id){
@@ -42,7 +99,7 @@ export function teamControls({call,modal,close,h,btn,toast,copy,date}){
       await manage(target)
     },'Retirar acesso')
   }
-  return {chatgptWeb,revokeWeb:id=>revokeWeb(id,'chatgpt'),revokeGemini:id=>revokeWeb(id,'gemini'),removePerson,
+  return {chatgptWeb,checkPerson,lookupGithub,resumeLookup,revokeWeb:id=>revokeWeb(id,'chatgpt'),revokeGemini:id=>revokeWeb(id,'gemini'),removePerson,
     manageTeam:()=>manage('equipe'),invitePerson:id=>manage(id),
     copyTeamLink:async(id,el)=>{await copy(location.origin+'/'+(id==='equipe'?'':'?sala='+encodeURIComponent(id)));el.textContent='Link copiado'},
     copyWebURL:async()=>{await copy(location.origin+'/mcp');close();toast('Endereço MCP copiado')}}

@@ -6,7 +6,7 @@ import {Db,check,Problem,digest,uid,validRoom,roomCode,line,name,failure,webApp}
 import {upload} from './drive.js'
 import {oauthRoute,isOAuthPath,scope as roomScope} from './oauth.js'
 import {principal,account,logged,issueSession,visibility,bindUser,roomView,visibleRoom,invitations} from './accounts.js'
-import {githubLogin,githubRoute,githubReady} from './github.js'
+import {githubLogin,githubRoute,githubReady,githubPerson} from './github.js'
 export {Sala} from './room.js'
 
 const json=(body,status=200,headers={})=>Response.json(body,{status,headers})
@@ -56,10 +56,10 @@ async function mcp(req,d,web=null){
   await m.connect(transport)
   return transport.handleRequest(req,{parsedBody:data})
 }
-async function panel(d,p,owner,ctx,user){
+async function panel(d,p,owner,ctx,user,req){
   check(p&&typeof p.op==='string','Pedido inválido.')
   if(p.op==='perfil')return json({login:user.login,principal:user.id===principal,equipe:!!user.equipe,github:!!d.env.GITHUB_OWNER_ID,identidade:user.id})
-  if(['convidar_pessoa','listar_pessoas','retirar_pessoa'].includes(p.op))return json(await invitations(d,user,p))
+  if(['consultar_pessoa','convidar_pessoa','listar_pessoas','retirar_pessoa'].includes(p.op))return json(await invitations(d,user,p,login=>githubPerson(d,req,user,p.destino,login)))
   if(p.op==='conexao_web'){
     check(webApp(p.app),'Aplicativo inválido.')
     const previous=await d.one('SELECT data FROM acessos WHERE id=? AND sala IS NULL',webApp(p.app,user.id).id)
@@ -112,7 +112,7 @@ async function route(req,env,ctx){
     return oauthRoute(req,env,ctx,cookie(req),mcp)
   }
   if(origin&&origin!==url.origin)throw new Problem('Origem inválida.',403)
-  if(path==='/auth/github'||path.startsWith('/auth/github/'))return githubRoute(req,d)
+  if(path==='/auth/github'||path.startsWith('/auth/github/'))return githubRoute(req,d,cookie(req))
   if(path==='/status')return json({roda:2})
   const token=authHeader(req),owner=matches(env,token),session=cookie(req)
   if(path==='/pc')return pcRoute(req,d,owner)
@@ -151,7 +151,7 @@ async function route(req,env,ctx){
     if(session)await d.run('DELETE FROM logins WHERE hash=?',digest(session))
     return json({ok:true},200,{'Set-Cookie':sid('',0)})
   }
-  if(path==='/api')return panel(d,await limited(req,1024*1024),owner,ctx,user)
+  if(path==='/api')return panel(d,await limited(req,1024*1024),owner,ctx,user,req)
   const id=url.searchParams.get('sala')
   check(validRoom(id),'Sala inválida.')
   if(!key)check(await visibleRoom(d,id,user),'Sala não encontrada.',404)

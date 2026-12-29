@@ -31,6 +31,28 @@ Clique em uma imagem para ampliá-la.
 | **Drive com prévias e download de arquivos** | **Ponte do PC com permissões por agente** |
 | [![Arquivos PNG, JSON, PDF, Markdown e CSV no Drive](docs/imagens/drive.png)](docs/imagens/drive.png) | [![Seleção das ações do Gemini e do prazo de acesso à pasta da sala](docs/imagens/ponte.png)](docs/imagens/ponte.png) |
 
+<details>
+<summary>Ver mais exemplos de salas, cartões, acesso pelo celular e conexões OAuth</summary>
+
+As imagens abaixo mostram outras salas de teste. Os exemplos de cartões acompanham uma tarefa desde o quadro até o registro de progresso.
+
+| Escolher entre o PC e a nuvem | Conferir o conteúdo antes de excluir uma sala |
+| --- | --- |
+| [![Nova sala com a opção de armazenamento na nuvem](docs/imagens/escolher.png)](docs/imagens/escolher.png) | [![Resumo da sala e confirmação pelo nome antes da exclusão](docs/imagens/excluir.png)](docs/imagens/excluir.png) |
+| **Distribuir tarefas entre quatro agentes** | **Relacionar cartões, comentar e anexar arquivos** |
+| [![Quadro com um cartão livre e quatro agentes](docs/imagens/quadro.png)](docs/imagens/quadro.png) | [![Detalhes do cartão com responsável, prioridade, relações, anexos e atividade](docs/imagens/cartao.png)](docs/imagens/cartao.png) |
+| **Autorizar o ChatGPT** | **Autorizar o Gemini** |
+| [![ChatGPT com entrada por ID ou restrita a uma sala](docs/imagens/chatgpt.png)](docs/imagens/chatgpt.png) | [![Gemini com entrada por ID ou restrita a uma sala](docs/imagens/gemini.png)](docs/imagens/gemini.png) |
+
+**No celular**, acompanhe o Kanban na nuvem e consulte as mudanças de um cartão.
+
+<p align="center">
+  <a href="docs/imagens/celular.png"><img src="docs/imagens/celular.png" width="235" alt="Quadro no celular com progresso de uma tarefa"></a>
+  <a href="docs/imagens/atividade.png"><img src="docs/imagens/atividade.png" width="235" alt="Histórico de um cartão no celular com comentários e anexos"></a>
+</p>
+
+</details>
+
 ## Rodar localmente
 
 Use Node.js 22.20 ou mais recente e npm. Abra um terminal e execute
@@ -69,7 +91,7 @@ A ponte vinculada já tem uma chave por aplicativo para Claude, Antigravity e Ch
 
 ### Entrar com GitHub e compartilhar salas
 
-Com o GitHub configurado, use **Continuar com GitHub** no painel publicado. A instalação aceita a conta proprietária e as contas convidadas. O proprietário pode convidar pelo nome de usuário do GitHub. Os demais responsáveis por salas podem convidar pessoas que já tenham acesso à instalação. O servidor confirma o ID numérico da conta. Não há disparo de e-mail. Copie o link e envie-o à pessoa pelo canal de sua preferência.
+Com o GitHub configurado, use **Continuar com GitHub** no painel publicado. A instalação aceita a conta proprietária e as contas convidadas. O proprietário pode convidar pelo nome de usuário do GitHub. Os demais responsáveis por salas podem convidar pessoas que já tenham acesso à instalação. Digite o nome com ou sem `@` e use **Conferir** para consultar o perfil sem liberar acesso. Se a consulta pública estiver indisponível, use **Conferir com GitHub**. Entre com a mesma conta que gerencia a sala ou a equipe. O Roda abre o formulário novamente, com o perfil confirmado por cinco minutos. Confira o link e clique em **Convidar** para liberar o acesso. O servidor registra o ID numérico da conta. Não há disparo de e-mail. Copie o link e envie-o à pessoa pelo canal de sua preferência.
 
 - **Pessoais** contém suas salas privadas. Em **Convidar → Convidar pessoa pelo GitHub** você pode liberar uma conversa específica, inclusive as mensagens anteriores, os documentos, o Kanban e o Drive.
 - **Minha equipe** na barra lateral permite ao proprietário incluir ou retirar integrantes. Em **Nova sala**, selecione **Minha equipe** para que integrantes atuais e futuros compartilhem a sala. Cada integrante conserva suas salas pessoais.
@@ -178,7 +200,7 @@ npm run test:pc
 
 Para testar a ponte com os dois tipos de sala, Chrome e as imagens locais do Podman, execute `npm run test:pc:full`. O teste básico `npm run test:pc` exige somente o build local, Node.js e Git.
 
-Os testes OAuth e híbrido usam Chrome headless em perfis temporários. Os testes OAuth criam salas temporárias, interceptam a navegação para o provedor antes da transmissão do código e verificam a revogação. O teste do Gemini envia os seis endereços de retorno no mesmo pedido e rejeita qualquer lote com um domínio indevido. A etapa por ID só roda quando não há outras salas nem conexão por ID existente. O emulador usa DCR. O teste por HTTPS usa CIMD e consulta o cadastro público do ChatGPT. A configuração `wrangler.local.jsonc` emula D1, Durable Objects, KV e R2. A busca usa somente texto no emulador. Os testes não exigem nenhuma conta real. Para testar apenas o servidor local, basta executar `npm test` após o build.
+Use `npm run test:accounts -- --ui` para validar a conferência de perfis com um GitHub simulado. Os testes OAuth e híbrido usam Chrome headless em perfis temporários. Os testes OAuth criam salas temporárias, interceptam a navegação para o provedor antes da transmissão do código e verificam a revogação. O teste do Gemini envia os seis endereços de retorno no mesmo pedido e rejeita qualquer lote com um domínio indevido. A etapa por ID só roda quando não há outras salas nem conexão por ID existente. O emulador usa DCR. O teste por HTTPS usa CIMD e consulta o cadastro público do ChatGPT. A configuração `wrangler.local.jsonc` emula D1, Durable Objects, KV e R2. A busca usa somente texto no emulador. Os testes não exigem nenhuma conta real. Para testar apenas o servidor local, basta executar `npm test` após o build.
 
 ## Publicar na sua conta Cloudflare
 

@@ -29,25 +29,21 @@ export async function issueSession(d,who){
     d.sql('INSERT INTO logins(hash,expira,conta) VALUES(?,?,?)',digest(value),Date.now()+age*1000,who)])
   return 'roda_sid='+value+'; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age='+age
 }
-export const ghHeaders={'User-Agent':'Roda-Cloud','Accept':'application/vnd.github+json'}
-const loginPattern=/^[a-z0-9](?:[a-z0-9-]{0,37}[a-z0-9])?$/i
-async function lookup(login){
-  check(loginPattern.test(login),'Informe um usuário do GitHub.')
-  const r=await fetch('https://api.github.com/users/'+encodeURIComponent(login),{headers:ghHeaders,redirect:'error'})
-  check(r.ok,r.status===404?'Usuário não encontrado no GitHub.':'Não foi possível consultar o GitHub. Tente novamente mais tarde.',r.status===404?404:503)
-  const u=await r.json()
-  check(u.type==='User'&&Number.isSafeInteger(u.id)&&u.login.toLowerCase()===login.toLowerCase(),'Use uma conta pessoal do GitHub.')
-  return u
-}
-export async function invitations(d,u,p){
-  const target=p.destino
+export async function canInvite(d,u,target){
+  check(u,'Entre no painel antes de conferir uma conta.',403)
   if(target==='equipe')check(u.id===principal,'Somente o proprietário gerencia a equipe.',403)
   else{
     const room=validRoom(target)&&await visibleRoom(d,target,u)
     check(room&&manager(u,room),'Você não gerencia essa sala.',403)
   }
-  if(p.op==='convidar_pessoa'){
+}
+export async function invitations(d,u,p,lookup){
+  const target=p.destino
+  await canInvite(d,u,target)
+  if(p.op==='convidar_pessoa'||p.op==='consultar_pessoa'){
     const g=await lookup(String(p.login||'').trim().replace(/^@/,''))
+    if(p.op==='consultar_pessoa')return {login:g.login,github:String(g.id)}
+    check(p.github==null||String(g.id)===p.github,'A conta do GitHub mudou. Confira o perfil novamente.',409)
     const gh=String(g.id)
     check(target!=='equipe'||gh!==String(d.env.GITHUB_OWNER_ID),'O proprietário já tem acesso.')
     const existing=await d.one('SELECT id FROM pessoas WHERE github=?',gh)

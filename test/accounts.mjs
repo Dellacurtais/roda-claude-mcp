@@ -8,6 +8,7 @@ const origin='https://roda.test'
 const secret=()=>randomBytes(32).toString('hex')
 const users=['HostTeste','Bia','Caio','Fora'].map((login,i)=>({login,id:i+11,type:'User'}))
 const auth=secret(),clientSecret=secret()
+let restricted=false
 const {outputFiles}=await build({entryPoints:['server/worker.js'],format:'esm',platform:'node',target:'es2022',bundle:true,write:false,external:['cloudflare:*']})
 const mf=new Miniflare(convertV4MiniflareOptions({
   modules:true,script:outputFiles[0].text,compatibilityDate:'2026-12-25',compatibilityFlags:['nodejs_compat','global_fetch_strictly_public'],
@@ -23,6 +24,14 @@ const mf=new Miniflare(convertV4MiniflareOptions({
       if(body.get('client_secret')===clientSecret&&body.get('code_verifier'))return Response.json({access_token:body.get('code')})
     }
     if(u.origin==='https://api.github.com'){
+      if(u.pathname.startsWith('/users/')){
+        const credential=request.headers.get('Authorization')
+        if(credential&&credential!=='Bearer test-code-HostTeste')return new Response('',{status:401})
+        if(restricted&&!credential)return new Response('',{status:403,headers:{'x-ratelimit-remaining':'0'}})
+        if(u.pathname==='/users/Limite')return new Response('',{status:403,headers:{'x-ratelimit-remaining':'0','retry-after':'85'}})
+        if(u.pathname==='/users/Org')return Response.json({id:88,login:'Org',type:'Organization'})
+        if(u.pathname==='/users/Redir')return new Response('',{status:302,headers:{Location:'https://invalid.example/profile'}})
+      }
       const name=u.pathname==='/user'?request.headers.get('authorization')?.split('test-code-')[1]:u.pathname.split('/users/')[1]
       const user=users.find(v=>v.login===name)
       if(user)return Response.json(user)
@@ -87,7 +96,41 @@ try{
   const personal=(await api(owner,'criar_sala',{nome:'Pessoal'})).id
   const team=(await api(owner,'criar_sala',{nome:'Projeto',espaco:'equipe'})).id
   const single=(await api(owner,'criar_sala',{nome:'Compartilhada'})).id
-  const [bia]=await api(owner,'convidar_pessoa',{destino:'equipe',login:'Bia'})
+  const peek=login=>({destino:'equipe',login})
+  const checked=await api(owner,'consultar_pessoa',peek(' @Bia '))
+  assert.deepEqual(checked,{login:'Bia',github:'12'})
+  await api(owner,'consultar_pessoa',peek('@NaoExiste'),404)
+  await api(owner,'consultar_pessoa',peek('Org'),400)
+  await api(owner,'consultar_pessoa',peek('Redir'),503)
+  await api(owner,'consultar_pessoa',peek('../perfil'),400)
+  const limited=await api(owner,'convidar_pessoa',peek('Limite'),429)
+  assert.match(limited.erro,/2 minutos/)
+  await api(owner,'convidar_pessoa',{...peek('Bia'),github:'99'},409)
+  assert.deepEqual(await api(owner,'listar_pessoas',{destino:'equipe'}),[])
+  await login('Bia',403)
+  console.log('OK consulta autenticada sem convite, limite, erros, ID alterado e perfil pessoal')
+  restricted=true
+  if(process.argv.includes('--ui'))await (await import('./invite-ui.mjs')).testInviteUI(origin,owner,call)
+  assert.equal((await api(owner,'consultar_pessoa',peek('Bia'),429)).conferirGitHub,true)
+  assert.equal((await call('/auth/github?conferir=Bia&destino=equipe')).status,403)
+  const begin=await call('/auth/github?conferir=Bia&destino=equipe',{headers:{cookie:owner}})
+  assert.equal(begin.status,303)
+  const authState=new URL(begin.headers.get('location')).searchParams.get('state')
+  const callback=await call('/auth/github/voltar?code=test-code-HostTeste&state='+authState,{headers:{cookie:cookie(begin)}})
+  assert.equal(callback.status,200)
+  const header=callback.headers.get('set-cookie')
+  assert.ok(header&&!header.includes('test-code-')&&!header.includes(clientSecret))
+  assert.match(await callback.text(),/perfilConferido=1/)
+  const badge=header.match(/__Host-roda_perfil=[^;]+/)[0]
+  const verified=owner+'; '+badge
+  assert.deepEqual(await api(verified,'consultar_pessoa',peek('Bia')),checked)
+  await api(verified,'consultar_pessoa',{destino:single,login:'Bia'},429)
+  await api(verified,'consultar_pessoa',peek('Fora'),429)
+  await api(owner+'; '+badge.replace('perfil=','perfil=x'),'consultar_pessoa',peek('Bia'),429)
+  assert.deepEqual(await api(verified,'listar_pessoas',{destino:'equipe'}),[])
+  const [bia]=await api(verified,'convidar_pessoa',{destino:'equipe',login:'@Bia',github:checked.github})
+  restricted=false
+  console.log('OK limite de consultas, GitHub autenticado, escopo restrito e confirmação antes de conceder acesso')
   const [caio]=await api(owner,'convidar_pessoa',{destino:single,login:'Caio'})
   const b=await login('Bia'),c=await login('Caio')
   assert.deepEqual(await panel(b),[team])
@@ -100,6 +143,7 @@ try{
   await api(b,'retirar_pessoa',{destino:own,pessoa:hostInvite.id,criado:hostInvite.criado})
   assert.ok(!(await panel(owner)).includes(own))
   await hostAgent(personal)
+  await api(b,'consultar_pessoa',{destino:'equipe',login:'Fora'},403)
   await api(b,'convidar_pessoa',{destino:'equipe',login:'Fora'},403)
   await api(c,'convidar_pessoa',{destino:single,login:'Fora'},403)
   await api(c,'criar_sala',{nome:'Oculta',espaco:'equipe'},403)

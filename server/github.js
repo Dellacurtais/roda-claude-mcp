@@ -1,6 +1,6 @@
 import {createCipheriv,createDecipheriv,randomBytes,createHash} from 'node:crypto'
-import {digest,uid} from './base.js'
-import {principal,ghHeaders,account,issueSession} from './accounts.js'
+import {digest,uid,check,Problem} from './base.js'
+import {principal,account,issueSession,canInvite,logged} from './accounts.js'
 
 const route='/auth/github'
 const html=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;').replaceAll("'",'&#39;')
@@ -31,11 +31,60 @@ async function config(d){
   if(env.GITHUB_CLIENT_ID&&env.GITHUB_CLIENT_SECRET)return {client_id:env.GITHUB_CLIENT_ID,client_secret:env.GITHUB_CLIENT_SECRET}
   const row=await d.one('SELECT dados FROM configuracao_github WHERE id=1')
   if(!row)return null
-  const value=Buffer.from(row.dados,'base64'),dec=createDecipheriv('aes-256-gcm',secret(env),value.subarray(0,12))
+  return unseal(env,row.dados)
+}
+function unseal(env,data){
+  const value=Buffer.from(data,'base64'),dec=createDecipheriv('aes-256-gcm',secret(env),value.subarray(0,12))
   dec.setAuthTag(value.subarray(12,28))
   return JSON.parse(Buffer.concat([dec.update(value.subarray(28)),dec.final()]).toString('utf8'))
 }
-export async function githubRoute(req,d){
+const ghHeaders={'User-Agent':'Roda-Cloud','Accept':'application/vnd.github+json'}
+const loginPattern=/^[a-z0-9](?:[a-z0-9-]{0,37}[a-z0-9])?$/i
+// A signed, short-lived result can be used only by the same manager for the
+// same team/room and username. No GitHub token is retained after the callback.
+const badge='__Host-roda_perfil'
+export async function githubPerson(d,req,user,target,login){
+  check(loginPattern.test(login),'Informe um usuário do GitHub.')
+  const raw=req.headers.get('cookie')?.split(/;\s*/).find(x=>x.startsWith(badge+'='))?.slice(badge.length+1)
+  if(raw&&raw.length<1500){
+    try{
+      const v=unseal(d.env,raw)
+      if(v.purpose==='invite'&&v.manager===user.id&&v.target===target&&v.until>Date.now()&&
+        v.person.login.toLowerCase()===login.toLowerCase())return v.person
+    }catch{/* Expired or damaged credentials never establish an identity. */}
+  }
+  try{return await publicProfile(login)}catch(e){
+    if(e instanceof Problem&&[429,502,503].includes(e.status)&&d.env.GITHUB_CONFIG_KEY&&await githubReady(d))
+      e.details.conferirGitHub=true
+    throw e
+  }
+}
+async function publicProfile(login,token){
+  const headers={...ghHeaders}
+  if(token)headers.Authorization='Bearer '+token
+  let r
+  try{
+    r=await fetch('https://api.github.com/users/'+encodeURIComponent(login),{
+      headers,redirect:'manual',signal:AbortSignal.timeout(8000)
+    })
+  }catch{throw new Problem('O GitHub não respondeu à consulta. Tente novamente em instantes.',503)}
+  if(!r.ok){
+    r.body?.cancel().catch(()=>{})
+    if(r.status===404)throw new Problem('Usuário não encontrado no GitHub. Confira o nome do perfil.',404)
+    if(r.status===429||r.status===403&&(r.headers.get('x-ratelimit-remaining')==='0'||r.headers.has('retry-after'))){
+      const reset=Math.ceil(Number(r.headers.get('x-ratelimit-reset'))-Date.now()/1000)
+      const seconds=Math.max(1,Number(r.headers.get('retry-after'))||(reset>0?reset:60))
+      const wait=seconds<=60?'em um minuto':'em '+Math.ceil(seconds/60)+' minutos'
+      throw new Problem('O GitHub atingiu o limite de consultas. Tente novamente '+wait+'.',429)
+    }
+    if(r.status===401||r.status===403)throw new Problem('O GitHub recusou a consulta do perfil (HTTP '+r.status+').',502)
+    throw new Problem('A consulta de perfis do GitHub está indisponível. Tente novamente em instantes.',503)
+  }
+  const u=await r.json().catch(()=>null)
+  check(u?.type==='User'&&Number.isSafeInteger(u.id)&&u.id>0&&typeof u.login==='string'&&u.login.toLowerCase()===login.toLowerCase(),'Use uma conta pessoal do GitHub.')
+  return {id:u.id,login:u.login}
+}
+export async function githubRoute(req,d,session){
   const url=new URL(req.url),path=url.pathname,q=url.searchParams,env=d.env
   if(req.method!=='GET'||!/^[0-9]+$/.test(env.GITHUB_OWNER_ID||''))return failed('Cadastro indisponível.',404)
   const cfg=await config(d),callback=url.origin+route+'/voltar'
@@ -44,8 +93,14 @@ export async function githubRoute(req,d){
     if(setup&&cfg)return go('/')
     if(!setup&&!cfg)return failed('O proprietário ainda está configurando o GitHub.',503)
     if(setup&&!/^[a-f0-9]{64}$/.test(env.GITHUB_CONFIG_KEY||''))return failed('Configuração indisponível.',404)
-    const next=q.get('voltar')||'/'
+    let next=q.get('voltar')||'/'
     if(next!=='/'&&!/^\/\?sala=CF-[A-Z2-9]{5}-[A-Z2-9]{5}$/.test(next)&&(!next.startsWith('/oauth/authorize?')||next.length>12500||next.includes('#')||/[\\\r\n]/.test(next)))return failed()
+    if(!setup&&q.has('conferir')){
+      const login=q.get('conferir'),target=q.get('destino'),manager=await logged(d,session)
+      if(!loginPattern.test(login)||!/^[a-f0-9]{64}$/.test(env.GITHUB_CONFIG_KEY||''))return failed('Perfil ou configuração inválida.')
+      await canInvite(d,manager,target)
+      next=JSON.stringify({login,target,manager:manager.id})
+    }
     const state=uid(24),verifier=randomBytes(48).toString('base64url')
     const key='__Host-roda_gh_'+state.slice(0,16)
     const headers=new Headers({'Set-Cookie':cookie(key,verifier,600)})
@@ -102,6 +157,19 @@ export async function githubRoute(req,d){
   const gh=String(user.id)
   const who=gh===env.GITHUB_OWNER_ID?principal:(await d.one('SELECT id FROM pessoas WHERE github=?',gh))?.id
   if(!who||!await account(d,who))return failed('Esta conta ainda não foi convidada. Peça ao responsável pela sala ou pela equipe um convite para @'+user.login+'.')
+  if(saved.caminho.startsWith('{')){
+    const pending=JSON.parse(saved.caminho)
+    if(who!==pending.manager)return failed('Entre com a mesma conta que iniciou a consulta.')
+    await canInvite(d,await account(d,who),pending.target)
+    let person
+    try{person=await publicProfile(pending.login,token)}catch(e){
+      if(e instanceof Problem)return failed(e.message,e.status)
+      throw e
+    }
+    const value=seal(env,{purpose:'invite',manager:who,target:pending.target,person,until:Date.now()+300000})
+    headers.append('Set-Cookie',cookie(badge,value,300))
+    saved.caminho='/?perfilConferido=1'
+  }
   await d.run('UPDATE pessoas SET github=?,login=?,entrou=? WHERE id=?',gh,user.login,Date.now(),who)
   headers.append('Set-Cookie',await issueSession(d,who))
   // A same-origin navigation sends the Strict panel cookie after the OAuth return.

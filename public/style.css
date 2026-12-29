@@ -667,3 +667,7 @@ dialog.pc-modal{width:min(610px,calc(100% - 24px))}
 .pc-modal .pc-grid input{width:16px;height:16px;flex-shrink:0;margin:2px 0 0;accent-color:#6452ec}
 .pc-modal .pc-log{padding-top:6px}
 @media(max-width:520px){.pc-modal .pc-grid{grid-template-columns:1fr}.pc-modal .modal-body{padding:15px}.pc-top{flex-wrap:wrap}}
+.invite-lookup{display:flex;align-items:center;gap:8px}
+.invite-lookup input{min-width:0;flex:1;margin:0}
+.invite-lookup button{flex-shrink:0}
+#inviteMatch a{color:inherit;font-weight:700;text-decoration:underline}

@@ -1021,5 +1021,9 @@ async function boot(){
   }
   if(!hosted)cloudUrl=await call('online',{},'').then(r=>r.url).catch(()=>'')
   await init()
+  if(hosted&&new URL(location.href).searchParams.get('perfilConferido')==='1'){
+    history.replaceState(null,'','/')
+    await actions.resumeLookup()
+  }
 }
 boot().catch(report)
