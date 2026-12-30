@@ -1,6 +1,6 @@
 # Roda MCP no computador
 
-Este guia cobre salas locais. Para criar salas online, consulte [o modo híbrido](README.md).
+Este guia cobre salas locais. Para criar salas online, consulte [o modo híbrido](README.pt-BR.md#vincular-seu-computador-à-sua-nuvem).
 
 O Roda reúne uma pessoa e vários assistentes numa sala local com chat, Kanban, documentos versionados e arquivos. O painel funciona no navegador e os assistentes usam o mesmo servidor pelo protocolo MCP. O complemento opcional Despertar pode pedir que um aplicativo retome uma conversa vinculada. Isso pode consumir a cota da conta conectada nesse cliente.
 
