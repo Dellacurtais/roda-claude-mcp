@@ -1,6 +1,8 @@
 import {check,text,fileName,uid,update,msg,remember} from './base.js'
+import {driveList,folderList,placeFile,destination,organize,changes} from '../src/folders.js'
 import {Buffer} from 'node:buffer'
-export const files=(d,id)=>d.all('SELECT id,nome,tamanho,autor,data,sha256 FROM arquivos WHERE sala=? ORDER BY data DESC',id)
+export const files=(d,id)=>d.all(driveList+' WHERE f.sala=? ORDER BY f.data DESC',id)
+export const folders=async(d,id)=>(await d.all(folderList,id)).map(row=>row.caminho)
 export async function upload(env,sala,nome,body,size){
   check(Number.isSafeInteger(size)&&size>=0&&size<=50*1024*1024,'Limite de 50 MB.',413)
   const id=uid(),key=sala+'/'+id
@@ -16,19 +18,31 @@ export async function upload(env,sala,nome,body,size){
   }catch(e){await env.DRIVE.delete(key);throw e}
 }
 export async function add(d,a,f){
-  const data=Date.now()
+  const data=Date.now(),pasta=destination(f.pasta??'',await folders(d,a.sala),check)
   await d.batch([d.sql('INSERT INTO arquivos VALUES(?,?,?,?,?,?,?)',f.id,a.sala,f.nome,f.tamanho,a.autor,data,f.sha256),
+    ...(pasta?[d.sql(placeFile,a.sala,f.id,pasta)]:[]),
     msg(d,a,f.nome,'arquivo',f.id),remember(d,a,'arquivo',f.id,f.nome),update(d,a.sala)])
-  return {...f,data,autor:a.autor}
+  return {...f,pasta,data,autor:a.autor}
 }
 export async function drive(d,a,p){
-  if(p.acao==='listar')return files(d,a.sala)
+  if(p.acao==='listar_pastas')return folders(d,a.sala)
+  if(p.acao==='listar'){
+    const list=await files(d,a.sala)
+    if(p.pasta===undefined)return list
+    const folder=destination(p.pasta,await folders(d,a.sala),check)
+    return list.filter(f=>f.pasta===folder)
+  }
+  if(['criar_pasta','excluir_pasta','mover'].includes(p.acao)){
+    const plan=organize(p,await folders(d,a.sala),await files(d,a.sala),a.autor,a.host&&a.adminKanban,check)
+    await d.batch([...changes(plan,a.sala).map(q=>d.sql(...q)),update(d,a.sala)])
+    return plan
+  }
   if(p.acao==='enviar'){
     const raw=text(p.conteudo,'Conteúdo',160000,true)
     if(p.formato==='base64')check(/^[a-zA-Z0-9+/]*={0,2}$/.test(raw)&&raw.length%4===0,'Base64 inválido.')
     const bytes=Buffer.from(raw,p.formato==='base64'?'base64':'utf8')
     const f=await upload(d.env,a.sala,p.nome,bytes,bytes.byteLength)
-    try{return await add(d,a,f)}catch(e){await d.env.DRIVE.delete(a.sala+'/'+f.id);throw e}
+    try{return await add(d,a,{...f,pasta:p.pasta})}catch(e){await d.env.DRIVE.delete(a.sala+'/'+f.id);throw e}
   }
   check(p.acao==='ler','Na nuvem use listar, enviar ou ler. A pasta de troca é do cliente local.')
   const f=await d.one('SELECT * FROM arquivos WHERE sala=? AND id=?',a.sala,String(p.id))

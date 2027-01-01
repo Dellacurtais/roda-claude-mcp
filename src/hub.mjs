@@ -1,3 +1,4 @@
+import {migrations} from './migrate.mjs'
 import {pcBridge} from './pc.mjs'
 import {config,remote,relay,watch} from './online.mjs'
 import {Readable} from 'node:stream'
@@ -20,7 +21,7 @@ export function serve({home,port,dir,url}){
   const peers=new Set(), events=new EventEmitter()
   events.setMaxListeners(0)
   let detach
-  let last=Date.now(),store,deletion,pc
+  let last=Date.now(),store,deletion,pc,moves
   const send=(sala,what)=>{
     if(what==='sala_excluida')pc?.disable(sala)
     if(what==='presenca')pc?.prune()
@@ -59,6 +60,7 @@ export function serve({home,port,dir,url}){
   }
   function handle(p,agent,res){
     check(p && typeof p==='object','Pedido inválido.')
+    if(moves.active()&&(agent?p.op==='entrar':['editar_sala','excluir_sala','chutar','admin_kanban'].includes(p.op)))moves.available(store.room(p.sala).id)
     if(!agent){
       if(p.op==='painel')return store.panel().map(r=>({...r,permiteExcluir:true}))
       if(p.op==='preparar_exclusao')return deletion.prepare(p)
@@ -79,6 +81,9 @@ export function serve({home,port,dir,url}){
     }
     const a=agent?store.agent(p.sessao,agent.id):{sala:store.room(p.sala).id,autor:'Você',origem:'Painel'}
     const room=store.room(a.sala)
+    const read=['sala','ler','acompanhar','buscar_contexto','sair','help_command'].includes(p.op)||
+      (['drive','documentos'].includes(p.op)&&['listar','listar_pastas','ler','historico','comparar','baixar','pasta'].includes(p.acao))
+    if(!read)moves.available(room.id)
     if(room.arquivada)check(['sala','ler'].includes(p.op)||(p.op==='documentos'&&['ler','listar','historico','comparar'].includes(p.acao)),'Sala arquivada. Reabra para editar.',403)
     switch(p.op){
       case 'sala':return {...store.summary(room),...(agent?{eu:{autor:a.autor,adminKanban:a.adminKanban}}:{})}
@@ -97,7 +102,9 @@ export function serve({home,port,dir,url}){
       case 'ler':return store.chat(a,p)
       case 'acompanhar':if(agent)return wait(a,p,res);break
       case 'documentos':return store.documents(a,p)
-      case 'drive':if(agent)return store.drive(a,p);break
+      case 'drive':
+        check(agent||['criar_pasta','excluir_pasta','mover','listar_pastas','listar'].includes(p.acao),'Ação indisponível no painel.',403)
+        return store.drive(a,p)
       case 'sair':if(agent)return store.leave(a);break
     }
     throw new Problem('Operação desconhecida.',404)
@@ -148,6 +155,7 @@ export function serve({home,port,dir,url}){
       }else check(req.headers['x-roda-ui']==='1'&&req.headers.origin===url,'Use o painel local.',403)
       last=Date.now()
       // Separate from /api. The paired phone proxy never forwards /pc.
+      if(route==='/mover')return json(moves.control(JSON.parse((await readBody(req,2048)).toString('utf8'))))
       if(route==='/pc')return json(await pc.control(JSON.parse((await readBody(req,16384)).toString('utf8'))))
       if((route==='/upload'||route==='/download')&&remote(u.searchParams.get('sala'))){
         const data=route==='/upload'?await readBody(req,MAX_FILE):null
@@ -160,7 +168,9 @@ export function serve({home,port,dir,url}){
         const r=store.room(u.searchParams.get('sala'))
         check(!r.arquivada,'Sala arquivada.',403)
         const bytes=await readBody(req,MAX_FILE)
-        return json(store.addFile({autor:'Você',origem:'Painel',sala:r.id},u.searchParams.get('nome'),bytes))
+        moves.available(r.id)
+        check(!store.room(r.id).arquivada,'Sala arquivada.',403)
+        return json(store.addFile({autor:'Você',origem:'Painel',sala:r.id},u.searchParams.get('nome'),bytes,u.searchParams.get('pasta')??''))
       }
       if(route==='/download'){
         const f=store.file(store.room(u.searchParams.get('sala')).id,u.searchParams.get('id'))
@@ -194,12 +204,13 @@ export function serve({home,port,dir,url}){
     store=new Store(home,send)
     pc=pcBridge({home,store})
     deletion=roomDeletion(store)
+    moves=migrations(store)
     fs.writeFileSync(path.join(home,'local.key'),key,{mode:0o600})
     console.log('Roda · '+url)
     setInterval(()=>{
       for(const res of peers)res.write(': vivo\n\n')
       store.prune()
-      if(!pc.enabled()&&!peers.size&&!store.sessions.size&&Date.now()-last>3600000)process.exit(0)
+      if(!moves.active()&&!pc.enabled()&&!peers.size&&!store.sessions.size&&Date.now()-last>3600000)process.exit(0)
     },15000).unref()
   })
   server.once('close',()=>pc?.close())

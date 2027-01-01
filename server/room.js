@@ -1,3 +1,4 @@
+import {transfer} from './import.js'
 import {computer} from './pc.js'
 import {WebCalls} from './web-wake.js'
 import {callName} from '../src/wake-mentions.js'
@@ -6,7 +7,7 @@ import {Db,check,host,digest,uid,update,line,name,failure,Problem,webApp,webForL
 import {account,allowKey,visibleRoom,roomView,roomPeople,manager} from './accounts.js'
 import {kanban,post} from './kanban.js'
 import {documents,docs} from './docs.js'
-import {files,add,drive} from './drive.js'
+import {files,folders,add,drive} from './drive.js'
 import {indexPending,search,cleanup} from './memory.js'
 
 async function chat(d,a,p){
@@ -149,9 +150,9 @@ export class Sala extends DurableObject{
     return rows.map(a=>({...a,adminKanban:!!a.adminKanban,esperando:this.waiting.has(a.participante)}))
   }
   async summary(r,a){
-    const [participantes,documentos,arquivos]=await Promise.all([this.members(r.id),docs(this.d,r.id),files(this.d,r.id)])
+    const [participantes,documentos,arquivos,pastas]=await Promise.all([this.members(r.id),docs(this.d,r.id),files(this.d,r.id),folders(this.d,r.id)])
     const {dono,...publicRoom}=r
-    return {sala:a.viewer?roomView(r,a.viewer):publicRoom,participantes,documentos,arquivos,presenca:2,
+    return {sala:a.viewer?roomView(r,a.viewer):publicRoom,participantes,documentos,arquivos,pastas,presenca:2,
       pessoas:await roomPeople(this.d,r.id),eu:{autor:a.autor,adminKanban:!!a.adminKanban}}
   }
   async agent(r,key,p){
@@ -285,7 +286,7 @@ export class Sala extends DurableObject{
         kanban:'Use kanban listar. Para editar, envie base do cartão. Na criação use 0.',despertar:'Use chamar em enviar ou ao comentar para pedir ação. Menções de agentes não despertam. Atribuições e revisões já têm destinatário. Não repasse avisos nem inicie ciclos.'}
     }
     const read=['sala','ler','acompanhar','buscar_contexto','chaves','preparar_exclusao'].includes(p.op)||
-      (['documentos','kanban','drive'].includes(p.op)&&['listar','ler','historico','comparar'].includes(p.acao))
+      (['documentos','kanban','drive'].includes(p.op)&&['listar','listar_pastas','ler','historico','comparar'].includes(p.acao))
     check(!r.arquivada||read||['editar_sala','excluir_sala'].includes(p.op),'Sala arquivada.',403)
     if(p.chamar!=null){
       check(p.op==='enviar'||p.op==='kanban'&&p.acao==='comentar','Use chamar apenas em enviar ou ao comentar. Atribuições e revisões já têm destinatário.')
@@ -325,6 +326,10 @@ export class Sala extends DurableObject{
       if(['documentos','drive','upload','kanban','enviar'].includes(p.op))this.ctx.waitUntil(this.schedule(id))
     }
     return out
+  }
+  async transfer(p){
+    try{return {body:await this.turn(()=>transfer(this.d,p))}}
+    catch(e){return failure(e)}
   }
   async invoke(id,key,p,who){
     try{

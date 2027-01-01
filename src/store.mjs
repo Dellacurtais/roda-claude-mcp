@@ -1,3 +1,4 @@
+import {driveList,folderList,placeFile,destination,organize,changes} from './folders.js'
 import { DatabaseSync } from 'node:sqlite'
 import {callName,mentionTarget} from './wake-mentions.js'
 import {boundNames} from './bound-names.mjs'
@@ -34,7 +35,7 @@ export function fileName(s) {
 }
 const sqlDoc = 'SELECT d.id,d.titulo,d.tipo,r.versao,r.autor,r.data,r.resumo,r.hash,r.pai FROM docs d JOIN revisoes r ON d.id=r.doc AND d.atual=r.versao'
 const sqlChat = "SELECT m.id,m.autor,m.origem,m.texto,m.data,m.tipo,m.ref,m.versao,m.resposta,CASE WHEN m.tipo='texto' THEN m.ref END AS chamar,p.autor AS citado_autor,substr(p.texto,1,180) AS citado FROM mensagens m LEFT JOIN mensagens p ON m.resposta=p.id"
-const sqlDrive = 'SELECT id,nome,tamanho,autor,data,sha256 FROM arquivos'
+const sqlDrive = driveList
 export class Store {
   constructor(home, notify){
     this.home=home
@@ -50,7 +51,12 @@ export class Store {
       CREATE INDEX IF NOT EXISTS doc_sala ON docs(sala);
       CREATE TABLE IF NOT EXISTS revisoes(doc TEXT REFERENCES docs, versao INTEGER, conteudo TEXT, autor TEXT, data INTEGER, resumo TEXT, hash TEXT, pai TEXT, PRIMARY KEY(doc,versao));
       CREATE TABLE IF NOT EXISTS arquivos(id TEXT PRIMARY KEY,sala TEXT REFERENCES salas,nome TEXT,tamanho INTEGER,autor TEXT,data INTEGER,sha256 TEXT,bytes BLOB);
-      CREATE INDEX IF NOT EXISTS drive_sala ON arquivos(sala);`)
+      CREATE INDEX IF NOT EXISTS drive_sala ON arquivos(sala);
+      CREATE TABLE IF NOT EXISTS pastas(sala TEXT NOT NULL REFERENCES salas ON DELETE CASCADE,caminho TEXT NOT NULL,PRIMARY KEY(sala,caminho));
+      CREATE TABLE IF NOT EXISTS localizacoes(sala TEXT NOT NULL,arquivo TEXT PRIMARY KEY REFERENCES arquivos ON DELETE CASCADE,pasta TEXT NOT NULL,
+        FOREIGN KEY(sala,pasta) REFERENCES pastas(sala,caminho) ON DELETE CASCADE);
+      CREATE INDEX IF NOT EXISTS por_pasta ON localizacoes(sala,pasta);
+      CREATE TABLE IF NOT EXISTS transferidas(sala TEXT PRIMARY KEY REFERENCES salas ON DELETE CASCADE,destino TEXT NOT NULL);`)
     if(firstLaunch)this.createRoom('Geral','')
   }
   one(sql,...args){ return this.db.prepare(sql).get(...args) }
@@ -73,7 +79,7 @@ export class Store {
     return r
   }
   panel(){
-    return this.all(`SELECT s.*,coalesce((SELECT max(id) FROM mensagens WHERE sala=s.id),0) AS ultima,
+    return this.all(`SELECT s.*,(SELECT destino FROM transferidas WHERE sala=s.id) AS destinoNuvem,coalesce((SELECT max(id) FROM mensagens WHERE sala=s.id),0) AS ultima,
       (SELECT count(*) FROM docs WHERE sala=s.id) AS docs,(SELECT count(*) FROM arquivos WHERE sala=s.id) AS arquivos
       FROM salas s ORDER BY s.criada`)
   }
@@ -178,9 +184,10 @@ export class Store {
     return {saiu:member.autor}
   }
   docs(id){return this.all(sqlDoc+' WHERE d.sala=? ORDER BY r.data DESC',id)}
-  files(id){return this.all(sqlDrive+' WHERE sala=? ORDER BY data DESC',id)}
+  folders(id){return this.all(folderList,id).map(r=>r.caminho)}
+  files(id){return this.all(sqlDrive+' WHERE f.sala=? ORDER BY f.data DESC',id)}
   summary(r){
-    return {sala:r,presenca:2,participantes:this.members(r.id),documentos:this.docs(r.id),arquivos:this.files(r.id)}
+    return {sala:r,presenca:2,participantes:this.members(r.id),documentos:this.docs(r.id),arquivos:this.files(r.id),pastas:this.folders(r.id)}
   }
   chat(a,p){
     const after=p.depois==null?null:pos(p.depois+1)-1
@@ -302,15 +309,17 @@ export class Store {
     })
     return this.document(id,doc)
   }
-  addFile(a,nome,bytes){
+  addFile(a,nome,bytes,path=''){
+    const folder=destination(path,this.folders(a.sala),check)
     nome=fileName(nome)
     check(bytes.length<=MAX_FILE,'O limite é 50 MB por arquivo.',413)
     const id=uid(),hash=createHash('sha256').update(bytes).digest('hex')
     this.transaction(()=>{
       this.run('INSERT INTO arquivos VALUES(?,?,?,?,?,?,?,?)',id,a.sala,nome,bytes.length,a.autor,Date.now(),hash,bytes)
+      if(folder)this.run(placeFile,a.sala,id,folder)
       this.post(a,{texto:nome},'arquivo',id)
     })
-    return this.one(sqlDrive+' WHERE id=?',id)
+    return this.one(sqlDrive+' WHERE f.id=?',id)
   }
   file(sala,id){
     const f=this.one('SELECT * FROM arquivos WHERE sala=? AND id=?',sala,String(id))
@@ -318,11 +327,24 @@ export class Store {
     return f
   }
   drive(a,p){
-    if(p.acao==='listar')return this.files(a.sala)
+    const folders=this.folders(a.sala)
+    if(p.acao==='listar_pastas')return folders
+    if(p.acao==='listar'){
+      const files=this.files(a.sala)
+      if(p.pasta===undefined)return files
+      const folder=destination(p.pasta,folders,check)
+      return files.filter(f=>f.pasta===folder)
+    }
+    if(['criar_pasta','excluir_pasta','mover'].includes(p.acao)){
+      const plan=organize(p,folders,this.files(a.sala),a.autor,!a.owner,check)
+      this.transaction(()=>{for(const query of changes(plan,a.sala))this.run(...query)})
+      this.notify(a.sala,'arquivos')
+      return plan
+    }
     if(p.acao==='enviar'){
       const raw=text(p.conteudo,'Conteúdo',160000,true)
       if(p.formato==='base64')check(/^[a-zA-Z0-9+/]*={0,2}$/.test(raw) && raw.length%4===0,'Base64 inválido.')
-      return this.addFile(a,p.nome,Buffer.from(raw,p.formato==='base64'?'base64':'utf8'))
+      return this.addFile(a,p.nome,Buffer.from(raw,p.formato==='base64'?'base64':'utf8'),p.pasta)
     }
     if(p.acao==='ler'){
       const f=this.file(a.sala,p.id)
@@ -350,6 +372,6 @@ export class Store {
     const nome=fileName(p.nome),src=path.join(folder,nome)
     const st=fs.lstatSync(src,{throwIfNoEntry:false})
     check(st?.isFile()&&st.nlink===1&&st.size<=MAX_FILE&&fs.realpathSync(src)===src,'Use um arquivo normal de até 50 MB na pasta de troca, sem links.')
-    return this.addFile(a,nome,fs.readFileSync(src))
+    return this.addFile(a,nome,fs.readFileSync(src),p.pasta)
   }
 }

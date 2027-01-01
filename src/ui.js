@@ -1,3 +1,6 @@
+import {moveDialog} from './migrate-ui.js'
+import {installDrive} from './drive-ui.js'
+import {FolderInput,FolderPlus} from 'lucide'
 import {pcControls} from './pc-ui.js'
 import {teamControls} from './team.js'
 import {createElement,Hash,Plus,UserRoundPlus,Search,Archive,CircleHelp,Menu,MessageSquare,Files,Folder,Paperclip,AtSign,FilePlus2,SendHorizontal,X,ChevronDown,Copy,ChevronRight,Users,Settings2,Check,Clipboard,ListChecks,Route,FileText,FilePenLine,FileDown,FolderOpen,Upload,Download,File,Box,SquarePen,History,Eye,Pencil,Reply,Clock3,GitCompare,GitCommitHorizontal,Undo2,Monitor,Bot,UserRound,CircleAlert,ArchiveRestore,ArrowLeft,Save,FileCode2,FileImage,BookOpen,Code2,HardDrive,Link2,AlignLeft,Info,ArrowRight} from 'lucide'
@@ -12,7 +15,7 @@ import {Cloud,Smartphone,LogOut,UserRoundMinus,EyeOff,ShieldCheck} from 'lucide'
 import {comment} from './activity.js'
 import {previousConnections} from './presence.js'
 
-const icons={Hash,Plus,UserRoundPlus,Search,Archive,CircleHelp,Menu,MessageSquare,Files,Folder,Paperclip,AtSign,FilePlus2,SendHorizontal,X,ChevronDown,Copy,ChevronRight,Users,Settings2,Check,Clipboard,ListChecks,Route,FileText,FilePenLine,FileDown,FolderOpen,Upload,Download,File,Box,SquarePen,History,Eye,Pencil,Reply,Clock3,GitCompare,GitCommitHorizontal,Undo2,Monitor,Bot,UserRound,CircleAlert,ArchiveRestore,ArrowLeft,Save,FileCode2,FileImage,BookOpen,Code2,HardDrive,Link2,AlignLeft,Info,ArrowRight}
+const icons={FolderInput,FolderPlus,Hash,Plus,UserRoundPlus,Search,Archive,CircleHelp,Menu,MessageSquare,Files,Folder,Paperclip,AtSign,FilePlus2,SendHorizontal,X,ChevronDown,Copy,ChevronRight,Users,Settings2,Check,Clipboard,ListChecks,Route,FileText,FilePenLine,FileDown,FolderOpen,Upload,Download,File,Box,SquarePen,History,Eye,Pencil,Reply,Clock3,GitCompare,GitCommitHorizontal,Undo2,Monitor,Bot,UserRound,CircleAlert,ArchiveRestore,ArrowLeft,Save,FileCode2,FileImage,BookOpen,Code2,HardDrive,Link2,AlignLeft,Info,ArrowRight}
 const $=q=>document.querySelector(q),$$=q=>[...document.querySelectorAll(q)]
 Object.assign(icons,{AudioLines,FileVideo,Play,CirclePlay,RotateCcw,RotateCw,Repeat,Headphones,BellRing})
 if(location.host==='127.0.0.1:47321')$('#members + button').insertAdjacentHTML('afterend','<button class="side-action" data-do="wake"><span data-icon="BellRing"></span>Acordar agentes</button>')
@@ -86,6 +89,7 @@ const staged=new Map()
 const pending=()=>staged.get(roomId)||[]
 const context={$,h,btn,buttonIcon,icon,avatar:(...x)=>avatar(...x),box,bytes,md,toast,report,modal,close,copy:(...x)=>copy(...x),state:()=>s,room:()=>roomId,active:()=>tab,documents:(...x)=>documents(...x),openDoc,refresh}
 const viewer=makeViewer({...context,download})
+const browserDrive=installDrive({...context,viewer,call,date})
 const mentions=installMentions({...context,resize:messageResize})
 const board=installBoard({...context,call,viewer,uploadFile,show:()=>{if(tab!=='board'){tab='board';renderTab()}},compose:text=>{
   const el=$('#message')
@@ -212,7 +216,7 @@ function roomDialog(edit=false){
 const trash=r=>r?.permiteExcluir?buttonIcon('deleteRoom','Trash2','Excluir sala '+r.nome,r.id):''
 function archives(){
   const list=rooms.filter(r=>r.arquivada)
-  modal('Salas arquivadas',list.length?list.map(r=>`<div class="row archived-room">${box('Archive','gray')}<div class="spacer"><b>${h(r.nome)}</b><small>${r.id}</small></div>${btn('restoreRoom','ArchiveRestore','Reabrir','btn',r.id)}${trash(r)}</div>`).join(''):'<p>Nenhuma sala arquivada. Arquive pelo menu ao lado do nome da sala.</p>',null,'','archive-dialog')
+  modal('Salas arquivadas',list.length?list.map(r=>`<div class="row archived-room">${box('Archive','gray')}<div class="spacer"><b>${h(r.nome)}</b><small>${r.id}${r.destinoNuvem?' · Cópia local de '+h(r.destinoNuvem):''}</small></div>${btn('restoreRoom','ArchiveRestore','Reabrir','btn',r.id)}${trash(r)}</div>`).join(''):'<p>Nenhuma sala arquivada. Arquive pelo menu ao lado do nome da sala.</p>',null,'','archive-dialog')
 }
 let deleting='',previewRequest=0
 async function deleteRoom(id,notice=''){
@@ -406,7 +410,7 @@ async function refresh(){
   const roomChanged=summary.sala.nome!==s.sala.nome||summary.sala.descricao!==s.sala.descricao
   const boardChanged=summary.sala.quadro!==s.sala.quadro||JSON.stringify(summary.pessoas)!==JSON.stringify(s.pessoas)
   const docsChanged=JSON.stringify(summary.documentos)!==JSON.stringify(s.documentos)
-  const filesChanged=summary.arquivos.length!==s.arquivos.length
+  const filesChanged=JSON.stringify(summary.pastas)!==JSON.stringify(s.pastas)||summary.arquivos.length!==s.arquivos.length||summary.arquivos.some((f,i)=>f.pasta!==s.arquivos[i]?.pasta)
   s=participantView(summary)
   rooms=panel
   renderTop()
@@ -468,7 +472,8 @@ async function init(){
     if(id&&!known.has(id))clearRoomData(id)
   }
   const active=all.filter(r=>!r.arquivada)
-  const chosen=active.find(r=>r.id===localStorage.getItem('sala'))??active[0]
+  const last=all.find(r=>r.id===localStorage.getItem('sala'))
+  const chosen=active.find(r=>r.id===(last?.arquivada?last.destinoNuvem:last?.id))??active[0]
   if(chosen)return goRoom(chosen.id)
   if(roomId)resetRoom()
   rooms=all
@@ -623,18 +628,7 @@ async function send(e){
     if(tab==='chat')$('#stream').scrollTop=$('#stream').scrollHeight
   }catch(e){showPending();report(e)}finally{sending=false;messageResize()}
 }
-function drive(){
-  const files=s.arquivos
-  $('#drive').innerHTML=`<div class="inner">
-    <div class="heading"><div><h2>Drive da sala</h2><p>${files.length} ${files.length===1?'arquivo':'arquivos'} · ${bytes(files.reduce((n,f)=>n+f.tamanho,0))}</p></div>${btn('upload','Upload','Enviar arquivos','btn main')}</div>
-    <button class="drop" data-do="upload">${box('FolderOpen','amber')}<span><b>Arraste os arquivos para cá</b><small>Até 50 MB por arquivo. Todos na sala podem baixar.</small></span></button>
-    <div class="items">${files.map(f=>`<div class="row">
-    <button class="entry drive-file" data-do="viewFile" data-key="${h(f.id)}" title="Visualizar ${h(f.nome)}">${viewer.thumbnail(f)}<span class="spacer"><b>${h(f.nome)}</b><small>${h(f.autor)} · ${date(f.data)} · ${bytes(f.tamanho)}</small></span></button>
-    ${buttonIcon('viewFile','Eye','Visualizar',f.id)}
-    ${buttonIcon('fileInfo','Info','Detalhes',f.id)}${buttonIcon('download','Download','Baixar',f.id)}</div>`).join('')}</div>
-  </div>`
-  viewer.watch()
-}
+function drive(){browserDrive.render()}
 function downloadBlob(name,blob){
   const a=document.createElement('a')
   const url=URL.createObjectURL(blob)
@@ -648,20 +642,20 @@ async function download(id){
   if(!file)throw Error('Arquivo não encontrado.')
   downloadBlob(file.nome,await viewer.fetchFile(id))
 }
-async function uploadFile(file,id){
+async function uploadFile(file,id,pasta=''){
   if(file.size>50*1024*1024)throw Error('Limite de 50 MB excedido.')
-  const r=await fetch('/upload?'+new URLSearchParams({sala:id,nome:file.name}),{method:'POST',headers:{'x-roda-ui':'1'},body:file})
+  const r=await fetch('/upload?'+new URLSearchParams({sala:id,nome:file.name,pasta}),{method:'POST',headers:{'x-roda-ui':'1'},body:file})
   const result=await r.json()
   if(!r.ok)throw Error(result.erro)
   return result
 }
-async function upload(files,id){
+async function upload(files,id,pasta=browserDrive.folder()){
   let n=0,errors=[]
   for(const file of files){
     try{
       if(file.size>50*1024*1024)throw Error('Limite de 50 MB excedido.')
       toast('Enviando '+file.name+'…')
-      await uploadFile(file,id)
+      await uploadFile(file,id,pasta)
       n++
     }catch(e){errors.push(file.name+' — '+e.message)}
   }
@@ -712,9 +706,10 @@ function leaveEditor(){
   if($('#draft').value!==doc.conteudo)toast('Rascunho mantido neste navegador')
   return true
 }
+const boardArchive=()=>remote(roomId)&&doc?.titulo==='Kanban da sala'
 function docTop(){
   return `<div class="doc-top">${btn('backDocs','ArrowLeft','Documentos','btn ghost')}<div class="spacer"></div>
-    ${buttonIcon('export','FileDown','Baixar Markdown')}${btn('history','History','Histórico','btn',doc.id)}${btn('edit','SquarePen','Editar','btn main')}</div>`
+    ${buttonIcon('export','FileDown','Baixar Markdown')}${btn('history','History','Histórico','btn',doc.id)}${boardArchive()?btn('tab','Kanban','Abrir Kanban','btn main','board'):btn('edit','SquarePen','Editar','btn main')}</div>`
 }
 function versionNotice(){
   return `<div class="warning" id="versionNotice" hidden>Há uma versão mais recente. ${btn('review','','Ver alterações','text-btn')}</div>`
@@ -723,6 +718,7 @@ function showDoc(){
   view='read'
   const draft=localStorage.getItem('draft:'+roomId+':'+doc.id)
   $('#docs').innerHTML=`<div class="inner reading">${docTop()}${versionNotice()}
+    ${boardArchive()?'<p class="warning">Histórico do quadro local até a transferência. Use a aba Kanban para as atividades atuais.</p>':''}
     <div class="doc-title">${docBox(doc.tipo)}<div><h2>${h(doc.titulo)}</h2><p>${h(doc.tipo)} · v${doc.versao} · ${h(doc.autor)} · ${date(doc.data)}</p></div></div>
     ${draft?`<div class="warning">Há um rascunho neste navegador. ${btn('edit','','Continuar edição','text-btn')}</div>`:''}
     <div class="markdown">${md(doc.conteudo)||'<p class="muted">Documento em branco. Clique em Editar para começar.</p>'}</div></div>`
@@ -824,7 +820,7 @@ async function compare(){
   const data=await documents('comparar',{doc:id,de,ate})
   if(view!=='history'||doc.id!==id||String(de)!==$('#from').value||String(ate)!==$('#to').value)return
   for(const el of $$('.version'))el.classList.toggle('chosen',Number(el.dataset.key)===ate)
-  $('.restore').disabled=ate===doc.versao
+  $('.restore').disabled=ate===doc.versao||boardArchive()
   $('#stats').innerHTML=`<b>+${data.inseridas}</b><b>−${data.removidas}</b><span>Linhas alteradas · ${de?'v'+de:'vazio'} → v${ate}</span>`
   $('#diff').innerHTML=diffMarkup(data.trechos)||'<div class="blank">Texto vazio</div>'
 }
@@ -868,7 +864,7 @@ const actions={
     for(const k of Object.keys(localStorage))if(k.startsWith('ocultar:'+roomId+':'))localStorage.removeItem(k)
     await refresh()
   },
-  ...board.actions,
+  ...board.actions,...browserDrive.actions,
   viewFile:viewer.open,
   unstage:key=>{if(!sending){staged.set(roomId,pending().filter(p=>p.key!==key));showPending();messageResize()}},
   menu:()=>document.body.classList.toggle('showMenu'),
@@ -876,7 +872,10 @@ const actions={
   newRoom:()=>roomDialog(),room:id=>goRoom(id),editRoom:()=>roomDialog(true),
   roomMenu:(_,el)=>pop(el,`<div class="pop-head"><b>${h(s.sala.nome)}</b><small>${h(s.sala.descricao)||roomId}</small></div>`+
     btn('copyID','Copy','Copiar ID','opt')+(s.sala.gerenciar===false?'':btn('editRoom','Pencil','Editar sala','opt')+btn('archive','Archive','Arquivar sala','opt'))+
+    (!hosted&&!mobilePanel&&cloudUrl&&!remote(roomId)?btn('moveRoom','Cloud','Mover para a nuvem','opt'):'')+
     (rooms.find(r=>r.id===roomId)?.permiteExcluir?btn('deleteRoom','Trash2','Excluir sala','opt',roomId):'')),
+  moveRoom:()=>Array.isArray(s.pastas)?moveDialog({...context,goRoom,cloudUrl,pending}):
+    modal('Mover para a nuvem','<p>A atualização já está instalada. Reinicie o servidor local do Roda quando os agentes terminarem para ativar a transferência e as pastas.</p>'),
   deleteRoom:id=>deleteRoom(id),
   archive:()=>modal('Arquivar sala?',`<p>Os agentes sairão de ${h(s.sala.nome)}. Você pode reabrir a sala a qualquer momento com todo o histórico.</p>`,async()=>{
     await call('editar_sala',{arquivada:true});close();await init()
@@ -910,11 +909,11 @@ const actions={
   },
   reply:id=>setReply(messages.find(m=>m.id===Number(id))),cancelReply:()=>setReply(null),
   mention:mentions.open,
-  upload:()=>{uploadRoom={id:roomId,chat:tab==='chat'};$('#upload').click()},
+  upload:()=>{uploadRoom={id:roomId,pasta:browserDrive.folder(),chat:tab==='chat'};$('#upload').click()},
   download,
   fileInfo:id=>{
     const f=s.arquivos.find(f=>f.id===id)
-    modal('Detalhes do arquivo',`<h3>${h(f.nome)}</h3><p>${bytes(f.tamanho)} · ${h(f.autor)} · ${date(f.data)}</p><small>SHA-256</small><code>${f.sha256}</code>${btn('download','Download','Baixar','btn main',id)}`)
+    modal('Detalhes do arquivo',`<h3>${h(f.nome)}</h3><p>${bytes(f.tamanho)} · ${h(f.autor)} · ${date(f.data)}</p><p>Pasta · ${h(f.pasta||"Raiz")}</p><small>SHA-256</small><code>${f.sha256}</code>${btn('download','Download','Baixar','btn main',id)}`)
   },
   newDoc,openDoc:id=>openDoc(id),history:id=>openDoc(id,'history'),
   backDocs:()=>{leaveEditor();listDocs()},
@@ -948,7 +947,7 @@ $('#upload').onchange=e=>{
   e.target.value='';uploadRoom=null
   if(!files.length)return
   if(target.chat)stageFiles(files,target.id)
-  else upload(files,target.id).catch(report)
+  else upload(files,target.id,target.pasta).catch(report)
 }
 $('#message').addEventListener('paste',e=>{
   if(e.clipboardData?.files.length){e.preventDefault();stageFiles([...e.clipboardData.files],roomId)}

@@ -46,6 +46,7 @@
     "db:dev": "wrangler d1 migrations apply roda-cloud --local --config wrangler.local.jsonc",
     "test:pc": "node test/pc.mjs",
     "test:pc:full": "node test/pc.mjs --cloud --ui --podman",
+    "test:mover": "node --disable-warning=ExperimentalWarning test/migrate.mjs",
     "test:accounts": "node test/accounts.mjs",
     "test:oauth:gemini": "node test/oauth.mjs --gemini",
     "test:oauth:claude": "node test/oauth.mjs --claude",

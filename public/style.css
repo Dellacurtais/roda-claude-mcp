@@ -683,3 +683,28 @@ dialog.pc-modal{width:min(610px,calc(100% - 24px))}
 .invite-lookup input{min-width:0;flex:1;margin:0}
 .invite-lookup button{flex-shrink:0}
 #inviteMatch a{color:inherit;font-weight:700;text-decoration:underline}
+
+/* Drive */
+#drive .heading{margin-bottom:18px;flex-wrap:wrap}
+.drive-actions,.drive-tools,.drive-tools nav,.drive-summary,.drive-tools label{display:flex;align-items:center;gap:10px;min-width:0}
+.drive-tools{justify-content:space-between;flex-wrap:wrap;margin-bottom:14px}
+.drive-tools nav{gap:4px;flex-wrap:wrap}
+.drive-tools .crumb{color:var(--muted);font-weight:600;gap:6px;padding:6px 7px;border-radius:8px;overflow-wrap:anywhere}
+.drive-tools .crumb:last-child,.drive-tools .crumb:hover{color:var(--dark);background:var(--soft)}
+.drive-tools label{position:relative;color:var(--muted);width:255px}
+.drive-tools label svg{position:absolute;left:12px}
+.drive-tools input{padding-left:36px}
+#drive .drop{min-height:78px;flex-direction:row;margin-bottom:8px;overflow-wrap:anywhere;text-align:left}
+#drive .drive-summary{padding:6px 18px;min-height:52px;color:var(--muted);font-size:13px;gap:12px}
+#drive input[type=checkbox]{width:16px;height:16px;accent-color:var(--violet);cursor:pointer;flex-shrink:0;margin:0}
+#drive .row{padding-block:12px}
+#drive .drive-summary .btn{padding:7px 12px}
+@media(max-width:700px){
+  .drive-tools label,.drive-actions{width:100%}
+  #drive .drive-actions .btn{width:auto;flex:1;min-width:0;padding:9px 6px;font-size:13px;white-space:nowrap}
+  #drive .drive-summary{padding:6px 12px;gap:8px}
+  #drive .row .icon[data-do=viewFile]{display:none}
+  #drive .drive-file .thumb{width:40px;height:38px}
+  #drive .row .icon{width:28px;padding:4px}
+  #drive .drop{justify-content:flex-start}
+}

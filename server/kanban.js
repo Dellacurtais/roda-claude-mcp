@@ -36,7 +36,7 @@ async function board(d,id){
       (SELECT progresso FROM atividade WHERE sala=c.sala AND cartao=c.id AND progresso IS NOT NULL ORDER BY evento DESC LIMIT 1) progresso
       FROM cartoes c WHERE sala=? ORDER BY length(id),id`,id),
     d.sql('SELECT a,b,tipo FROM relacoes WHERE sala=?',id),
-    d.sql('SELECT a.cartao,f.id,f.nome,f.tamanho,f.autor,f.data,f.sha256 FROM anexos a JOIN arquivos f ON a.arquivo=f.id AND a.sala=f.sala WHERE a.sala=?',id),
+    d.sql('SELECT a.cartao,f.id,f.nome,f.tamanho,f.autor,f.data,f.sha256,coalesce(l.pasta,\'\') pasta FROM anexos a JOIN arquivos f ON a.arquivo=f.id AND a.sala=f.sala LEFT JOIN localizacoes l ON l.arquivo=f.id AND l.sala=f.sala WHERE a.sala=?',id),
     d.sql(active,id)])
   const list=cards.results,byId=new Map(list.map(c=>[c.id,c]))
   for(const c of list)Object.assign(c,{depende_de:[],bloqueia:[],relacionados:[],anexos:[]})
@@ -78,7 +78,7 @@ export async function kanban(d,r,a,p){
   check(create?!p.id:old,create?'O ID é criado automaticamente.':'Cartão não encontrado.',404)
   if(!create)check(old.versao===p.base,'Este cartão mudou. Leia o cartão e use a base atual.',409,{atual:old.versao})
   const own=!!a.adminKanban||!old?.responsavel||a.autor===old.responsavel
-  const key=old?.id||'K-'+String(list.length+1).padStart(3,'0')
+  const key=old?.id||'K-'+String(1+list.reduce((max,c)=>Math.max(max,Number(c.id.slice(2))),0)).padStart(3,'0')
   const ops=[],v=(old?.versao||0)+1
   let changes=[],next
   if(Object.hasOwn(relation,action)){

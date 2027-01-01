@@ -1,3 +1,4 @@
+import {importRoute} from './import.js'
 import {pcRoute} from './pc.js'
 import {webRooms} from './web-wake.js'
 import {McpServer} from '@modelcontextprotocol/sdk/server/mcp.js'
@@ -117,6 +118,10 @@ async function route(req,env,ctx){
   if(path==='/auth/github'||path.startsWith('/auth/github/'))return githubRoute(req,d,cookie(req))
   if(path==='/status')return json({roda:2})
   const token=authHeader(req),owner=matches(env,token),session=cookie(req)
+  if(path==='/importar'){
+    check(req.method==='POST'&&!origin&&owner,'Use o computador vinculado.',403)
+    return importRoute(req,d,limited)
+  }
   if(path==='/pc')return pcRoute(req,d,owner)
   if(path==='/login'&&req.method==='POST'){
     check(origin===url.origin,'Origem inválida.',403)
@@ -167,7 +172,7 @@ async function route(req,env,ctx){
     check(await d.one('SELECT id FROM salas WHERE id=? AND arquivada=0',id),'Sala indisponível.',404)
     const size=Number(req.headers.get('content-length')??-1)
     const f=await upload(env,id,url.searchParams.get('nome'),req.body||new Uint8Array(),size)
-    const result=await env.ROOM.getByName(id).invoke(id,key,{op:'upload',sessao:agentSession,trusted:true,file:f},user?.id)
+    const result=await env.ROOM.getByName(id).invoke(id,key,{op:'upload',sessao:agentSession,trusted:true,file:{...f,pasta:url.searchParams.get('pasta')??''}},user?.id)
     if(result.status)await env.DRIVE.delete(id+'/'+f.id)
     return json(result.body,result.status)
   }

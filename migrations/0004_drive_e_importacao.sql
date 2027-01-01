@@ -1,0 +1,18 @@
+CREATE TABLE pastas (
+ sala TEXT NOT NULL REFERENCES salas ON DELETE CASCADE, caminho TEXT NOT NULL, PRIMARY KEY(sala,caminho)
+);
+CREATE TABLE localizacoes (
+ sala TEXT NOT NULL, arquivo TEXT PRIMARY KEY REFERENCES arquivos ON DELETE CASCADE, pasta TEXT NOT NULL,
+ FOREIGN KEY(sala,pasta) REFERENCES pastas(sala,caminho) ON DELETE CASCADE
+);
+CREATE INDEX por_pasta ON localizacoes(sala,pasta);
+CREATE TABLE importacoes (
+ origem TEXT PRIMARY KEY, sala TEXT UNIQUE NOT NULL REFERENCES salas ON DELETE CASCADE,
+ assinatura TEXT NOT NULL, manifesto TEXT NOT NULL, passo INTEGER NOT NULL DEFAULT 0, pronta INTEGER NOT NULL DEFAULT 0
+);
+CREATE TABLE recebidos (
+ sala TEXT NOT NULL REFERENCES salas ON DELETE CASCADE, arquivo TEXT NOT NULL REFERENCES arquivos ON DELETE CASCADE,
+ PRIMARY KEY(sala,arquivo)
+);
+ALTER TABLE mensagens ADD COLUMN id_local INTEGER;
+CREATE UNIQUE INDEX origem_chat ON mensagens(sala,id_local) WHERE id_local IS NOT NULL;

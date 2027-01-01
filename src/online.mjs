@@ -39,7 +39,7 @@ export async function onlineTool(home,client,op,args,signal){
     if(acao==='importar'){
       const nome=fileName(args.nome),src=join(folder,nome),st=fs.lstatSync(src,{throwIfNoEntry:false})
       check(st?.isFile()&&st.nlink===1&&st.size<=MAX_FILE&&fs.realpathSync(src)===src,'Use um arquivo normal de até 50 MB na pasta de troca, sem links.')
-      const r=await fetch(cfg.url+'/upload?'+new URLSearchParams({sala,nome}),{method:'POST',headers,body:readFileSync(src),signal,redirect:'error'})
+      const r=await fetch(cfg.url+'/upload?'+new URLSearchParams({sala,nome,pasta:args.pasta??''}),{method:'POST',headers,body:readFileSync(src),signal,redirect:'error'})
       const file=await r.json()
       check(r.ok,file.erro)
       return answer(file)
