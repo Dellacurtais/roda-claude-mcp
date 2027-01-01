@@ -10,6 +10,8 @@ import {EventEmitter,once} from 'node:events'
 import {Store,check,Problem,MAX_FILE} from './store.mjs'
 import {muteOnKick} from './kick.mjs'
 import {roomDeletion} from './delete-room.mjs'
+import {localCleanup} from './cleanup-local.mjs'
+import {localWeb} from './local-web.mjs'
 
 export const fingerprint = s => createHash('sha256').update(s).digest('hex')
 export function serve({home,port,dir,url}){
@@ -21,8 +23,9 @@ export function serve({home,port,dir,url}){
   const peers=new Set(), events=new EventEmitter()
   events.setMaxListeners(0)
   let detach
-  let last=Date.now(),store,deletion,pc,moves
+  let last=Date.now(),store,deletion,pc,moves,cleanup,web
   const send=(sala,what)=>{
+    web?.changed(sala,what)
     if(what==='sala_excluida')pc?.disable(sala)
     if(what==='presenca')pc?.prune()
     for(const p of peers)p.write('data: '+JSON.stringify({sala,what})+'\n\n')
@@ -86,7 +89,10 @@ export function serve({home,port,dir,url}){
     if(!read)moves.available(room.id)
     if(room.arquivada)check(['sala','ler'].includes(p.op)||(p.op==='documentos'&&['ler','listar','historico','comparar'].includes(p.acao)),'Sala arquivada. Reabra para editar.',403)
     switch(p.op){
-      case 'sala':return {...store.summary(room),...(agent?{eu:{autor:a.autor,adminKanban:a.adminKanban}}:{})}
+      case 'preparar_limpeza':case 'excluir_itens':case 'vinculos_drive':
+        check(!agent,'Apenas o anfitrião pode excluir itens pelo painel.',403)
+        return (cleanup??=localCleanup(store))(room.id,p)
+      case 'sala':return {...store.summary(room),...(agent?{eu:{autor:a.autor,adminKanban:a.adminKanban}}:{permiteExcluirItens:true})}
       case 'help_command':case 'exec_command':{
         check(agent,'Apenas sessões MCP.',403)
         const {op,sessao,...args}=p
@@ -155,6 +161,7 @@ export function serve({home,port,dir,url}){
       }else check(req.headers['x-roda-ui']==='1'&&req.headers.origin===url,'Use o painel local.',403)
       last=Date.now()
       // Separate from /api. The paired phone proxy never forwards /pc.
+      if(route==='/web'&&!agent)return json(await web.control(JSON.parse((await readBody(req,4096)).toString('utf8'))))
       if(route==='/mover')return json(moves.control(JSON.parse((await readBody(req,2048)).toString('utf8'))))
       if(route==='/pc')return json(await pc.control(JSON.parse((await readBody(req,16384)).toString('utf8'))))
       if((route==='/upload'||route==='/download')&&remote(u.searchParams.get('sala'))){
@@ -179,7 +186,7 @@ export function serve({home,port,dir,url}){
       }
       check(route==='/api'||route==='/mcp','Rota inexistente.',404)
       const data=JSON.parse((await readBody(req,1024*1024)).toString('utf8'))
-      if(!agent&&data.op==='online')return json({url:config(home)?.url||''})
+      if(!agent&&data.op==='online')return json({url:config(home)?.url||'',ponteWeb:true})
       if(!agent&&(data.op==='painel_nuvem'||(data.op==='criar_sala'?data.destino==='nuvem':data.op!=='painel'&&remote(data.sala)))){
         check(!['registrar_pc','exec_command','help_command'].includes(data.op),'Operação restrita.',403)
         const request=data.op==='painel_nuvem'?{op:'painel'}:data.op==='criar_sala'?{op:data.op,nome:data.nome,descricao:data.descricao}:data
@@ -205,15 +212,16 @@ export function serve({home,port,dir,url}){
     pc=pcBridge({home,store})
     deletion=roomDeletion(store)
     moves=migrations(store)
+    web=localWeb({home,store,handle,available:id=>moves.available(id)})
     fs.writeFileSync(path.join(home,'local.key'),key,{mode:0o600})
     console.log('Roda · '+url)
     setInterval(()=>{
       for(const res of peers)res.write(': vivo\n\n')
       store.prune()
-      if(!moves.active()&&!pc.enabled()&&!peers.size&&!store.sessions.size&&Date.now()-last>3600000)process.exit(0)
+      if(!moves.active()&&!pc.enabled()&&!web.enabled()&&!peers.size&&!store.sessions.size&&Date.now()-last>3600000)process.exit(0)
     },15000).unref()
   })
-  server.once('close',()=>pc?.close())
+  server.once('close',()=>{web?.close();pc?.close()})
   process.once('exit',()=>store?.db.close())
   return server
 }

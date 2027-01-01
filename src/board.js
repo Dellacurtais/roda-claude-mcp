@@ -1,5 +1,6 @@
 import {title,statuses,levels,icons,empty,parse,encode,prerequisite,related,attachments,blocks,validateCard,deps,rev,withDependencies,relate} from './cards.js'
 import {commentText,indexHistory,indexComments} from './activity.js'
+import {nextNumber} from './cards.js'
 export {title,statuses,levels,empty,parse,encode} from './cards.js'
 export function installBoard({$,h,btn,buttonIcon,icon,modal,close,toast,state,room,active,documents,refresh,report,copy,compose,call,md,bytes,avatar,viewer,uploadFile,show}){
   const online=()=>room()?.startsWith('CF-')
@@ -115,7 +116,7 @@ export function installBoard({$,h,btn,buttonIcon,icon,modal,close,toast,state,ro
       }
       let resumo='Cria o quadro compartilhado de atividades'
       if(!createOnly){
-        const next=Math.max(0,...latest.cards.map(c=>Number(c.id.slice(2))))+1
+        const next=nextNumber(latest.cards,state().cartoesExcluidos)
         const c={...current,...patch,id:current?.id||'K-'+String(next).padStart(3,'0')}
         validateCard(latest.cards,c,current?.status!==c.status)
         const row=encode(c)
@@ -192,6 +193,7 @@ export function installBoard({$,h,btn,buttonIcon,icon,modal,close,toast,state,ro
     }
     if(!c)return
     $('#modal .modal-title h2').insertAdjacentHTML('afterend',btn('jumpLog','MessageSquare','Atividade','btn ghost jump-log'))
+    if(state().permiteExcluirItens)$('#modal .modal-foot').insertAdjacentHTML('afterbegin',btn('deleteCard','Trash2','Excluir cartão','btn ghost delete-card',id,'Excluir cartão'))
     const note=$('#taskNote'),pct=$('#taskPercent')
     if(note){
       note.oninput=pct.oninput=()=>drafts.set(draft,{text:note.value,percent:pct.value})
@@ -213,7 +215,7 @@ export function installBoard({$,h,btn,buttonIcon,icon,modal,close,toast,state,ro
       <h3>Anexos ${refs.length?'<span class="counter">'+refs.length+'</span>':''}</h3>
       ${refs.map(k=>{
         const f=files.find(f=>f.id===k)
-        return `<div class="card-file">${f?`<button type="button" class="card-preview" data-do="viewFile" data-key="${k}">${viewer.thumbnail(f)}<span><b>${h(f.nome)}</b><small>${h(f.autor)} · ${bytes(f.tamanho)}</small></span></button>${buttonIcon('download','Download','Baixar arquivo',k)}`:'Arquivo indisponível'}${buttonIcon('taskUnlink','X','Desvincular do cartão','drive:'+k)}</div>`
+        return `<div class="card-file">${f?`<button type="button" class="card-preview" data-do="viewFile" data-key="${k}">${viewer.thumbnail(f)}<span><b>${h(f.nome)}</b><small>${h(f.autor)} · ${bytes(f.tamanho)}</small></span></button>${buttonIcon('download','Download','Baixar arquivo',k)}`:'Arquivo indisponível'}${buttonIcon('taskUnlink','X','Desvincular do cartão','drive:'+k)}${f&&state().permiteExcluirItens?buttonIcon('deleteFile','Trash2','Excluir arquivo do Drive',k):''}</div>`
       }).join('')}
       <div class="inline-control"><select id="taskFileChoice" aria-label="Arquivo do Drive"><option value="">Escolher do Drive</option>${files.filter(f=>!refs.includes(f.id)).map(f=>`<option value="${h(f.id)}">${h(f.nome)} · ${h(f.autor)} · ${h(when(f.data))}</option>`).join('')}</select>${btn('taskAttach','Paperclip','Anexar','btn')}</div>
       <input type="file" id="taskUpload" hidden multiple>${btn('taskBrowse','Upload','Enviar e anexar','btn ghost')}

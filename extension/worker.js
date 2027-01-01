@@ -1,7 +1,7 @@
-import {conversation} from './common.js'
+import {conversation,localPanel} from './common.js'
+import {invite} from './invite.js'
 
 const panel=PANEL_ORIGIN
-const match=new URL(panel).protocol+'//'+new URL(panel).hostname+'/*'
 const ui=chrome.runtime.getURL('popup.html')
 const note={
   ready:'Aguardando seu chamado', busy:'Aguardando a conversa ficar livre',draft:'Há texto ou anexo no editor',
@@ -25,12 +25,13 @@ async function save(list){
   if(!active.length)await chrome.alarms.clear('roda')
   else if(!await chrome.alarms.get('roda'))await chrome.alarms.create('roda',{periodInMinutes:1})
 }
-function panelURL(url){
-  try{const u=new URL(url);return u.origin===panel&&u.pathname==='/'}catch{return false}
+function panelURL(url,origin=panel){
+  try{const u=new URL(url);return [panel,localPanel].includes(origin)&&u.origin===origin&&u.pathname==='/'}catch{return false}
 }
-async function source(){
+async function source(origin=panel,tabId){
+  const match=new URL(origin).protocol+'//'+new URL(origin).hostname+'/*'
   const panels=await chrome.tabs.query({url:match})
-  const tab=panels.find(t=>panelURL(t.url)&&!t.discarded&&!t.incognito)
+  const tab=panels.find(t=>(!tabId||t.id===tabId)&&panelURL(t.url,origin)&&!t.discarded&&!t.incognito)
   if(!tab)throw Error('panel')
   const send=payload=>chrome.tabs.sendMessage(tab.id,{type:'read',payload},{frameId:0})
   return async payload=>{
@@ -42,12 +43,19 @@ async function source(){
       await chrome.scripting.executeScript({target:{tabId:tab.id},files:['panel.js']})
       response=await send(payload)
     }
+    if(response?.error&&payload.op==='convite_web')throw Error(response.error)
     if(response?.status===401||response?.status===403)throw Error('panel')
     if(!response?.data)throw Error('offline')
     return response.data
   }
 }
-const options=async app=>(await source())({op:'salas_web',app})
+async function options(app){
+  const [cloud,local]=await Promise.all([panel,localPanel].map(async origin=>{
+    try{return await (await source(origin))({op:'salas_web',app})}catch{return null}
+  }))
+  if(!cloud&&!local)throw Error('panel')
+  return {login:cloud?.login||local.login,salas:[...(cloud?.salas||[]),...(local?.salas||[]).map(r=>({...r,origin:localPanel}))]}
+}
 const chat=(b,type,evento)=>chrome.tabs.sendMessage(b.tabId,
   {type,path:b.path,sala:b.sala,evento,until:Date.now()+5000},{documentId:b.doc})
   .then(r=>r?.state||'uncertain').catch(()=>type==='probe'?'changed':'uncertain')
@@ -72,6 +80,10 @@ function later(ms){
 }
 const stopping=new Set()
 async function review(b,request){
+  if(b.convite&&!await chrome.permissions.contains({origins:[new URL(b.path).origin+'/*']})){
+    b.paused=true
+    return 'encerrado'
+  }
   const data={op:'despertar_web',sala:b.sala,app:b.app,depois:b.cursor,vinculo:b.vinculo}
   const result=await request(data)
   if(result.estado==='vazio'){
@@ -99,8 +111,11 @@ async function review(b,request){
 async function poll(){
   const list=await links(),active=list.filter(b=>!b.paused)
   if(!active.length)return
-  const request=await source().catch(()=>null)
+  const requests=new Map()
   await Promise.all(active.map(async b=>{
+    const origin=b.origin||panel
+    if(!requests.has(origin))requests.set(origin,source(origin).catch(()=>null))
+    const request=await requests.get(origin)
     try{b.state=request?await review(b,request):'panel'}
     catch(e){b.state=e.message==='panel'?'panel':'offline'}
   }))
@@ -148,8 +163,9 @@ async function control(msg){
     b.state='paused'
     await save(list)
   }else if(msg.type==='resume'){
-    const room=(await options(b.app)).salas.find(r=>r.vinculo===b.vinculo&&r.sala===b.sala)
-    if(!room||await chat(b,'probe')==='changed')throw Error('A aba ou o acesso mudou. Remova o vínculo e refaça na conversa correta.')
+    const room=b.convite?(await (await source(b.origin))({op:'convite_web',app:b.app,sala:b.sala,convite:b.convite})).agente:
+      (await options(b.app)).salas.find(r=>r.vinculo===b.vinculo&&r.sala===b.sala)
+    if(!room||room.vinculo!==b.vinculo||await chat(b,'probe')==='changed')throw Error('A aba ou o acesso mudou. Remova o vínculo e refaça na conversa correta.')
     b.cursor=room.cursor
     b.paused=false
     b.state='ready'
@@ -159,9 +175,12 @@ async function control(msg){
 }
 chrome.runtime.onMessage.addListener((msg,sender,reply)=>{
   if(sender.id!==chrome.runtime.id)return
-  if(msg.type==='tick'&&sender.tab&&sender.frameId===0&&panelURL(sender.url)){
-    tick()
-    return
+  if(sender.tab&&sender.frameId===0&&sender.url&&panelURL(sender.url,new URL(sender.url).origin)){
+    if(msg.type==='tick'){tick();return}
+    if(msg.type==='invite'){
+      invite(msg,sender,{enqueue,links,save,note,source}).then(text=>reply({text})).catch(e=>reply({error:note[e.message]||e.message}))
+      return true
+    }
   }
   if(sender.url!==ui)return
   if(['pause','remove'].includes(msg.type))stopping.add(msg.id)

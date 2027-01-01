@@ -60,7 +60,7 @@ export const authorizePage=(app,github)=>`<!doctype html>
     <fieldset>
       <legend>Como o ${app.title} poderá entrar?</legend>
       <label class="mode"><input type="radio" name="mode" value="id" required>
-        <span><b>Entrar por ID</b><small>Autorize uma vez para as salas atuais e futuras que sua conta pode acessar e cujo ID o agente conheça. Ele não recebe a lista das salas.</small></span>
+        <span><b>Entrar por ID</b><small>Autorize uma vez para as salas atuais e futuras que sua conta pode acessar e cujo ID o agente conheça. Ele não recebe a lista das salas. Salas locais exigem ainda permissão específica no PC para este aplicativo.</small></span>
       </label>
       <label class="mode"><input type="radio" name="mode" value="room">
         <span><b>Só uma sala</b><small>Limite esta conexão a uma sala específica.</small></span>

@@ -708,3 +708,37 @@ dialog.pc-modal{width:min(610px,calc(100% - 24px))}
   #drive .row .icon{width:28px;padding:4px}
   #drive .drop{justify-content:flex-start}
 }
+.drive-actions,#drive .drive-summary{flex-wrap:wrap}
+#drive .drive-actions .btn{flex-basis:auto}
+.confirm-cleanup .modal-foot button[type=submit]{background:#ba2935;border-color:#ba2935;color:white}
+.confirm-cleanup .modal-foot button[type=submit]:hover{background:#991b26}
+[data-do=deleteFile]:hover,[data-do=deleteDoc]:hover,#cleanSelected,.btn.delete-card{color:#b32536}
+.delete-card{margin-right:auto}
+#webInvites{display:grid;gap:9px;border-bottom:1px solid var(--line);padding-bottom:16px}
+#webAgents>div{display:flex;align-items:center;gap:6px;padding:5px 0}
+#webAgents>div+div{border-top:1px solid var(--line)}
+#webAgents b{flex:1;font-size:13px}
+#webAgents small{display:block;color:var(--muted);font-weight:400}
+#webAgents .btn{font-size:12px;padding:8px}
+#webStatus{color:#5842bf}
+dialog.drive-cleanup{width:min(580px,96vw)}
+.cleanup-filters{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.cleanup-filters label,.cleanup-filters select{min-width:0}
+.modal-body label.cleanup-check,.cleanup-list>div{display:flex;flex-direction:row;align-items:center;gap:10px;font-size:13px;line-height:1.4;cursor:pointer}
+.cleanup-list{max-height:32vh;overflow:auto;border:1px solid var(--line);border-radius:10px}
+.cleanup-list>*{padding:11px 12px}
+.cleanup-list>*+*{border-top:1px solid var(--line)}
+.cleanup-list label:hover{background:#f6f5ff}
+.cleanup-list span{flex:1;min-width:0}
+.cleanup-list small{display:block;margin-top:3px;color:var(--muted);font-weight:400}
+.cleanup-list .cleanup-links{color:#955010}
+.cleanup-check input[type=checkbox]{width:17px;height:17px;flex:none;margin:0;accent-color:#6149eb}
+.cleanup-list b,.cleanup-list>div>small{white-space:nowrap}
+@media(max-width:700px){
+  #drive .drive-actions .btn{min-width:max-content}
+  .task-dialog .delete-card{font-size:0;gap:0;padding:10px}
+  .drive-cleanup .modal-body{gap:12px;padding:15px}
+  .cleanup-filters select{padding:8px;font-size:12px}
+  .confirm-cleanup .modal-foot,.task-dialog .modal-foot{flex-wrap:wrap}
+  #docs .row{gap:3px}
+}

@@ -163,7 +163,7 @@ export function makeViewer({$,h,icon,btn,buttonIcon,box,bytes,md,room,state,down
     return `<div class="file-card kind-${kind(f.nome)}">
       <button class="attachment file-open" data-do="viewFile" data-key="${h(f.id)}" title="Visualizar ${h(f.nome)}">
        ${thumbnail(f)}<span class="file-details"><b>${h(f.nome)}</b><small>${bytes(f.tamanho)} · ${label}</small></span>
-      </button>${buttonIcon('download','Download','Baixar '+f.nome,f.id)}</div>`
+      </button>${buttonIcon('download','Download','Baixar '+f.nome,f.id)}${state().permiteExcluirItens?buttonIcon('deleteFile','Trash2','Excluir arquivo do Drive',f.id):''}</div>`
   }
   const control=(act,ic,title)=>`<button type="button" class="icon" data-control="${act}" title="${title}" aria-label="${title}">${icon(ic)}</button>`
   let release=()=>{}
@@ -171,6 +171,7 @@ export function makeViewer({$,h,icon,btn,buttonIcon,box,bytes,md,room,state,down
   async function open(id){
     const f=getFile(id)
     if(!f)throw Error('Este arquivo não está disponível nesta sala.')
+    dlg.dataset.file=id
     release()
     let k=kind(f.nome),zoom=1,page=1,pdf,task,pic,src,raw=false,renderId=0
     const token=++viewerId,controller=new AbortController(),sala=room()
@@ -295,7 +296,10 @@ export function makeViewer({$,h,icon,btn,buttonIcon,box,bytes,md,room,state,down
   }
   function forget(id){
     for(const map of [thumbs,tasks])for(const key of map.keys())if(key.startsWith(id+'_'))map.delete(key)
-    if(id===room()){observer.disconnect();queue.clear()}
+    if(id===room()){
+      observer.disconnect();queue.clear()
+      if(dlg.open&&!getFile(dlg.dataset.file))dlg.close()
+    }
   }
   return {watch,open,thumbnail,attachment,fetchFile,forget}
 }

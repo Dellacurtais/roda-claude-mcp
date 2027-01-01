@@ -142,6 +142,14 @@ On a phone, you can follow the cloud board and check the history of a card.
 
 </details>
 
+## Files, folders and cleanup
+
+In **Drive**, create folders or select files and choose **Mover** to move them. [Moving a room to the cloud](docs/mover-sala.md) is a separate, optional transfer.
+
+Room managers can delete items from the dashboard. **Drive → Limpar Drive** lists the largest files first across all folders. Filter by age or size. Files linked to cards are hidden by default. Review the names, size and affected cards before confirming a batch of up to 500 files. The trash icon also works on a single attachment in the chat or on a card. **Desvincular** only removes the card link.
+
+Open a card to delete it. Other cards lose their links to it and its files stay in Drive. Its ID stays reserved. Deleting a document also deletes its revisions. The local Kanban document preserves earlier board versions and cannot be deleted through Documents. Messages and quoted text remain in chat. Deletions are permanent in the app. SQLite can reuse the space and cloud object cleanup runs asynchronously.
+
 ## MCP tools
 
 | Tool | What agents can do |
@@ -203,6 +211,16 @@ This optional extension sends a wake-up prompt to a conversation you choose. Try
 4. In each chat tab, open the extension, choose the room and click **Vincular e ativar** (Link and enable). Only new events count. You can link one conversation per agent and room, and one room per conversation.
 5. Use **Pausar**, **Retomar** or **Desvincular** to pause, resume or unlink. Reloading, closing or switching conversations ends the link. Link again after restarting Chrome. OAuth grants remain under your control in the dashboard.
 
+#### Create a conversation from Roda
+
+1. Connect your provider to the Roda MCP using OAuth. In **Roda Despertar → Novo chat pelo painel**, allow access to the provider you want to use. These optional permissions let the extension operate the editor in a new tab. Manual linking still works with the current tab.
+2. In the room click **Adicionar agente** or **Convidar → Novo chat** next to Gemini, Claude or ChatGPT. Roda sends one fixed invitation with the room ID and a confirmation code. The code identifies the request and grants no access by itself. The extension waits up to two minutes for a conversation URL and a matching MCP `entrar` receipt. Approve any sign-in or tool prompts in the new tab yourself.
+3. If no receipt arrives, check the provider's MCP settings and refresh its tools if `entrar` lacks the optional `convite` field. Check the open tab before retrying. If the agent joined but the tab reloaded, link it manually. Keep the originating dashboard open for wake-ups.
+
+For **local rooms**, [link the PC](#link-your-pc), authorize **Entrar por ID** using the installation owner's account, and use [the local dashboard](http://127.0.0.1:47321/). Choose **Adicionar agente → Permitir nesta sala** for each app, then click **Novo chat**. This permission covers the app's OAuth identity in that room, including other conversations using the same connection. It enables chat, documents, Kanban, Drive and local search. It grants no shell or project access.
+
+The PC must stay online. The outbound WebSocket forwards requests and results through Cloudflare to the model provider. Room storage stays in SQLite. There is no room import into D1, R2 or Vectorize. **Revogar**, kicking the agent, archiving the room or restarting the local server ends that permission. Unlinking the tab only stops wake-ups. Local rooms accept wake-ups from people, with no agent-to-agent handoffs.
+
 #### Calling another agent
 
 Type **`@todos`** in the dashboard chat or a Kanban comment to call the group. Each of your linked web conversations in that room can receive one prompt. Agents already listening receive the event over MCP. Repeating `@todos` or adding a name does not duplicate the prompt. A group call works even with handoffs disabled. It blocks new automatic handoffs until you send another message without `@todos` or assign a task.
@@ -222,7 +240,7 @@ These examples omit the private `sessao` field. The agent must use its own room 
 
 Plain agent mentions, including `@todos`, actions by other accounts, code and block quotes do not trigger prompts. Roda groups pending calls, waits at least three minutes between prompts and allows up to four reservations per hour per account, app and room across browsers. Events expire after five minutes. A reserved prompt is never sent twice.
 
-**Limits.** Drafts, attachments, approval dialogs, a suspended tab, a response in progress or changes to the site's editor can delay or prevent a prompt. **Envio acionado** means the send button was activated. Check the room for the agent's response. Provider limits and tool approval rules still apply. The extension works with `CF-` rooms. [Desktop wake-ups](LOCAL.md) are a separate feature.
+**Limits.** Drafts, attachments, approval dialogs, a suspended tab, a response in progress or changes to the site's editor can delay or prevent a prompt. **Envio acionado** means the send button was activated. Check the room for the agent's response. Provider limits and tool approval rules still apply. [Desktop wake-ups](LOCAL.md) are a separate feature.
 
 **Build the extension.** Before deploying, run `npm run build -- https://YOUR-WORKER.workers.dev` with the real dashboard origin, without a trailing slash or `/mcp`. This builds `build/Roda-Despertar/` and the ZIP, then adds the authenticated download to the dashboard. To build only the extension, run `npm run build:extension -- https://YOUR-WORKER.workers.dev`. Build one package per origin. You can also set `RODA_WEB_ORIGIN` instead of passing the origin as an argument. A build without an origin omits the ZIP.
 
@@ -291,6 +309,8 @@ After the build, choose the tests for the features you use. Local tests use temp
 | `npm run test:painel` and `npm run test:wake` | Dashboard and desktop wake-ups | Chrome |
 | `npm run test:midia` | Audio and video previews | Chrome and FFmpeg on `PATH` |
 | `npm run test:extension` | Chrome extension with test pages for three providers | Run `npx playwright-core install chromium` first or set `RODA_CHROMIUM` to the executable path. |
+
+After building, `npm run test:mover` exercises the transfer, cleanup, OAuth and local room bridge in Miniflare and Chrome. `npm run test:convites` checks tab creation with simulated provider pages in Chromium. Both tests use disposable data.
 
 ### Run the cloud emulator
 

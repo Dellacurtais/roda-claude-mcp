@@ -1,9 +1,10 @@
 {
   "manifest_version": 3,
   "name": "Roda Despertar",
-  "version": "1.1.1",
+  "version": "1.2.0",
   "minimum_chrome_version": "120",
-  "description": "Receba chamados do Roda Cloud no Gemini, ChatGPT ou Claude. Repasses entre agentes são opcionais por sala.",
+  "description": "Abra uma conversa do Gemini, ChatGPT ou Claude no Roda e receba chamados das salas vinculadas.",
+  "optional_host_permissions": ["https://gemini.google.com/*", "https://chatgpt.com/*", "https://claude.ai/*"],
   "permissions": ["activeTab", "scripting", "storage", "alarms"],
   "action": {"default_title": "Roda Despertar", "default_popup": "popup.html"},
   "background": {"service_worker": "worker.js", "type": "module"},

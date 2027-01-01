@@ -23,13 +23,8 @@ export async function webRooms(d,user,app){
 }
 
 const minute=60000
-export function rate(times,now){
-  const recent=times.filter(t=>now-t<60*minute)
-  if(recent.length>=4)return {estado:'limite',espera:recent[0]+60*minute-now}
-  const delay=(recent.at(-1)??-Infinity)+3*minute-now
-  if(delay>0)return {estado:'intervalo',espera:delay}
-  return {recent}
-}
+import {rate} from '../src/web-rate.js'
+export {rate}
 
 // Only the room's Durable Object may produce or consume these events. Store
 // identifiers, not chat content, secrets, or a client-supplied read cursor.

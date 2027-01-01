@@ -1,6 +1,9 @@
 import {transfer} from './import.js'
+import {deletedCards} from '../src/cleanup.js'
+import {cleanupItems} from './cleanup.js'
 import {computer} from './pc.js'
-import {WebCalls} from './web-wake.js'
+import {localChannel} from './local-rooms.js'
+import {WebCalls,webRooms} from './web-wake.js'
 import {callName} from '../src/wake-mentions.js'
 import {DurableObject} from 'cloudflare:workers'
 import {Db,check,host,digest,uid,update,line,name,failure,Problem,webApp,webForLink,webName} from './base.js'
@@ -28,10 +31,13 @@ export class Sala extends DurableObject{
     super(ctx,env)
     this.d=new Db(env)
     this.pc=computer(ctx,this.d)
+    this.bridge=localChannel(ctx,this.d)
     this.tail=Promise.resolve()
     this.waiting=new Map()
     this.local=ctx.storage.sql
     this.local.exec('CREATE TABLE IF NOT EXISTS confirmacao(hash TEXT PRIMARY KEY,seq INTEGER,ate INTEGER)')
+    this.local.exec('CREATE TABLE IF NOT EXISTS confirmar_itens(chave TEXT PRIMARY KEY,assinatura TEXT,ate INTEGER)')
+    this.local.exec('CREATE TABLE IF NOT EXISTS recibo_web(acesso TEXT PRIMARY KEY,sessao TEXT,convite TEXT,data INTEGER)')
     this.calls=new WebCalls(this.local)
   }
   // Only the per-room mutation/read phase is serialized. Never hold a turn
@@ -52,8 +58,9 @@ export class Sala extends DurableObject{
         await this.ctx.storage.deleteAll()
         return
       }
+      const remaining=await cleanup(this.d,id)
       const more=await indexPending(this.d,id)
-      if(more||!await this.d.one('SELECT id FROM salas WHERE id=?',id))
+      if(remaining||more||!await this.d.one('SELECT id FROM salas WHERE id=?',id))
         await this.ctx.storage.setAlarm(Date.now()+2500)
     }catch(e){
       console.warn('Nova tentativa de manutenção da sala')
@@ -61,7 +68,6 @@ export class Sala extends DurableObject{
     }
   }
   async resumeCleanup(id){
-    if(await this.d.one('SELECT id FROM salas WHERE id=?',id))return
     if(!await this.d.one('SELECT id FROM limpeza WHERE substr(id,1,?)=? LIMIT 1',id.length+1,id+'/'))return
     await this.schedule(id)
   }
@@ -75,13 +81,15 @@ export class Sala extends DurableObject{
   async fetch(req){
     if(req.headers.get('upgrade')?.toLowerCase()!=='websocket')return new Response(null,{status:426})
     const [client,server]=Object.values(new WebSocketPair())
-    if(new URL(req.url).pathname==='/pc')this.pc.attach(server)
+    if(new URL(req.url).pathname==='/sala-local')this.bridge.attach(server,req.headers.get('x-roda-grant'))
+    else if(new URL(req.url).pathname==='/pc')this.pc.attach(server)
     else this.ctx.acceptWebSocket(server)
     return new Response(null,{status:101,webSocket:client})
   }
-  webSocketClose(ws){this.pc.close(ws);if(ws.readyState<2)ws.close(1000,'Fim')}
-  webSocketError(ws){this.pc.close(ws)}
-  webSocketMessage(ws,data){this.pc.message(ws,data)}
+  callLocal(...args){return this.bridge.call(...args)}
+  webSocketClose(ws){this.bridge.close(ws);this.pc.close(ws);if(ws.readyState<2)ws.close(1000,'Fim')}
+  webSocketError(ws){this.bridge.close(ws);this.pc.close(ws)}
+  webSocketMessage(ws,data){if(this.bridge.owns(ws))this.bridge.message(ws,data);else this.pc.message(ws,data)}
   signal(sala,what){
     for(const ws of this.ctx.getWebSockets()){
       // Never broadcast room IDs, names or account activity across tenants.
@@ -153,6 +161,7 @@ export class Sala extends DurableObject{
     const [participantes,documentos,arquivos,pastas]=await Promise.all([this.members(r.id),docs(this.d,r.id),files(this.d,r.id),folders(this.d,r.id)])
     const {dono,...publicRoom}=r
     return {sala:a.viewer?roomView(r,a.viewer):publicRoom,participantes,documentos,arquivos,pastas,presenca:2,
+      ...(a.viewer?{permiteExcluirItens:manager(a.viewer,r),cartoesExcluidos:(await this.d.all(deletedCards,r.id)).map(row=>row.ref)}:{}),
       pessoas:await roomPeople(this.d,r.id),eu:{autor:a.autor,adminKanban:!!a.adminKanban}}
   }
   async agent(r,key,p){
@@ -179,6 +188,7 @@ export class Sala extends DurableObject{
         id,access.id,row?.participante||uid(16),autor,autor.toLowerCase(),now,sessao,active?row.adminKanban:0),update(d,id)])
       this.notify(id,'presenca')
       const {participante}=await d.one('SELECT participante FROM agentes WHERE sala=? AND acesso=?',id,access.id)
+      if(p.convite)this.local.exec('INSERT OR REPLACE INTO recibo_web VALUES(?,?,?,?)',access.id,digest(sessao),p.convite,now)
       return {sala:id,autor,sessao,participante,acesso:access.id,conta:access.conta,origem:access.nome,retomada:!!row,adminKanban:active&&!!row.adminKanban}
     }
     check(row?.sessao&&row.sessao===p.sessao&&row.ativo>now-8*3600000,'Sessão encerrada. Use recuperar.',403)
@@ -274,6 +284,17 @@ export class Sala extends DurableObject{
       check(viewer,'Use o painel.',403)
       return this.calls.check(d,this.waiting,viewer,p)
     }
+    if(p.op==='convite_web'){
+      const provider=viewer&&typeof p.app==='string'&&webApp(p.app,viewer.id)
+      check(provider&&!r.arquivada,'Use o painel em uma sala ativa.',403)
+      const row=await d.one(`SELECT k.id,a.sessao,a.expulso FROM acessos k LEFT JOIN agentes a ON k.id=a.acesso AND a.sala=?
+        WHERE k.conta=? AND ((k.id=? AND k.sala IS NULL) OR (k.id=? AND k.sala=?)) ORDER BY k.sala IS NULL LIMIT 1`,
+        id,viewer.id,provider.id,provider.prefix+id,id)
+      check(row&&!row.expulso,'Conecte o '+provider.title+' ao MCP Roda e confira o acesso à sala.',403)
+      const receipt=row.sessao&&this.local.exec('SELECT 1 FROM recibo_web WHERE acesso=? AND sessao=? AND convite=?',
+        row.id,digest(row.sessao),String(p.convite)).toArray()[0]
+      return {disponivel:true,agente:receipt?(await webRooms(d,viewer,p.app)).salas.find(x=>x.sala===id)||null:null}
+    }
     if(p.op==='repasses_web'){
       check(viewer&&!r.arquivada,'Use o painel em uma sala ativa.',403)
       return this.calls.settings(viewer.id,p.ativo)
@@ -297,6 +318,11 @@ export class Sala extends DurableObject{
     }
     let out
     switch(p.op){
+      case 'vinculos_drive':case 'preparar_limpeza':case 'excluir_itens':
+        check(viewer&&manager(viewer,r),'Apenas o responsável pode excluir itens pelo painel.',403)
+        out=await cleanupItems(this,a,p)
+        if(p.op!=='excluir_itens')return out
+        break
       case 'validar':return {ok:true}
       case 'sala':return this.summary(r,a)
       case 'ler':case 'acompanhar':return this.calls.received(a,p,await chat(d,a,p))

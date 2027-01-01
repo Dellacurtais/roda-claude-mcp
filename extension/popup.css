@@ -39,3 +39,5 @@ button:disabled{opacity:.55;cursor:wait}
 .actions button:last-child:hover{color:#b72949;background:#fff1f3}
 details{border-top:1px solid var(--border);padding:13px 2px 1px;color:var(--muted);font-size:12px}
 summary{cursor:pointer;font-weight:590}
+#sites{display:flex;flex-wrap:wrap;gap:6px;margin-top:9px}
+#sites button{font-size:12px;padding:7px 10px}

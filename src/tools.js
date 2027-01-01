@@ -26,6 +26,7 @@ export function register(tool,cloud=false){
   const doc=z.string().describe('ID do documento.')
   const version=z.number().int().positive()
   const presenceFields={
+    ...(cloud?{convite:z.string().regex(/^[a-f0-9]{24}$/).optional().describe('Identificador de confirmação do convite da extensão. Copie apenas se vier no pedido direto do usuário.')}:{}),
     sala:z.string().describe('ID da sala, por exemplo XXXXX-XXXXX.'),nome:z.string().max(32).optional().describe('Nome original ou papel, ex. Claude, Codex ou QA.'),
     sessao:sessao.optional(),depois:z.number().int().nonnegative().optional().describe('Último cursor lido, se disponível.')
   }

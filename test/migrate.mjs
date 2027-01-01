@@ -182,6 +182,8 @@ try{
   assert.equal(localPanel.find(r=>r.id===local.id).arquivada,1)
   assert.equal(localPanel.find(r=>r.id===local.id).destinoNuvem,job.destino)
   assert.equal((await api('drive',{sala:job.destino,acao:'listar',pasta:'Arte'})).length,2)
+  await (await import('./cleanup.mjs')).testCleanup({api,db,mf,page,url})
+  await (await import('./web-invites.mjs')).testBridge({cfg,db,url,api,page})
   assert.deepEqual(errors,[])
   console.log('OK · Drive, celular e mudança pelo painel local')
 }finally{

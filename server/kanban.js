@@ -1,4 +1,6 @@
 import {roomPeople} from './accounts.js'
+import {deletedCards} from '../src/cleanup.js'
+import {nextNumber} from '../src/cards.js'
 import {statuses,levels,validateCard,prerequisite,rev,deps} from '../src/cards.js'
 import {comment,commentText} from '../src/activity.js'
 import {line,text,check,update,msg,remember,Problem} from './base.js'
@@ -29,7 +31,7 @@ export async function post(d,a,p){
   return {...sent,publicado:true,mensagem:sent.id,...(p.chamar?{chamar:p.chamar}:{}),...(c?{cartao:c.id,progresso:c.progresso}:{})}
 }
 const active='SELECT autor FROM agentes WHERE sala=? AND expulso=0'
-async function board(d,id){
+export async function board(d,id){
   const [cards,refs,files,owners]=await d.batch([
     d.sql(`SELECT c.*,
       (SELECT count(*) FROM atividade WHERE sala=c.sala AND cartao=c.id AND tipo='comentario') comentarios,
@@ -78,7 +80,7 @@ export async function kanban(d,r,a,p){
   check(create?!p.id:old,create?'O ID é criado automaticamente.':'Cartão não encontrado.',404)
   if(!create)check(old.versao===p.base,'Este cartão mudou. Leia o cartão e use a base atual.',409,{atual:old.versao})
   const own=!!a.adminKanban||!old?.responsavel||a.autor===old.responsavel
-  const key=old?.id||'K-'+String(1+list.reduce((max,c)=>Math.max(max,Number(c.id.slice(2))),0)).padStart(3,'0')
+  const key=old?.id||'K-'+String(nextNumber(list,(await d.all(deletedCards,id)).map(c=>c.ref))).padStart(3,'0')
   const ops=[],v=(old?.versao||0)+1
   let changes=[],next
   if(Object.hasOwn(relation,action)){

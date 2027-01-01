@@ -1,5 +1,6 @@
 import {driveList,folderList,placeFile,destination,organize,changes} from './folders.js'
 import { DatabaseSync } from 'node:sqlite'
+import {deletedCards} from './cleanup.js'
 import {callName,mentionTarget} from './wake-mentions.js'
 import {boundNames} from './bound-names.mjs'
 import { randomBytes, randomUUID, createHash } from 'node:crypto'
@@ -187,8 +188,9 @@ export class Store {
   folders(id){return this.all(folderList,id).map(r=>r.caminho)}
   files(id){return this.all(sqlDrive+' WHERE f.sala=? ORDER BY f.data DESC',id)}
   summary(r){
-    return {sala:r,presenca:2,participantes:this.members(r.id),documentos:this.docs(r.id),arquivos:this.files(r.id),pastas:this.folders(r.id)}
+    return {sala:r,presenca:2,cartoesExcluidos:this.deleted(r.id),participantes:this.members(r.id),documentos:this.docs(r.id),arquivos:this.files(r.id),pastas:this.folders(r.id)}
   }
+  deleted(sala){return this.all(deletedCards,sala).map(row=>row.ref)}
   chat(a,p){
     const after=p.depois==null?null:pos(p.depois+1)-1
     const before=p.antes==null?null:pos(p.antes)
@@ -227,11 +229,17 @@ export class Store {
     return {...doc,...rev,atual:doc.versao}
   }
   checkBoard(a,prev,conteudo){
-    if(!a.owner&&a.origem==='Painel')return
     const same=name=>name?.normalize('NFC').toLowerCase()===a.autor.normalize('NFC').toLowerCase()
     try{
       const next=parseCards({conteudo})
       const old=prev?parseCards(prev):{cards:[],links:[]}
+      const retired=new Set(this.deleted(a.sala))
+      check(!next.cards.some(c=>retired.has(c.id)),'Um ID excluído não pode ser reutilizado. Atualize o quadro.',409)
+      check(old.cards.every(c=>next.cards.some(n=>n.id===c.id)),'Exclua cartões pelo painel ou use o status Arquivado.',403)
+      if(!a.owner&&a.origem==='Painel'){
+        for(const l of next.links)if(l.right.startsWith('drive:'))check(this.one('SELECT 1 FROM arquivos WHERE sala=? AND id=?',a.sala,l.right.slice(6)),'Anexo excluído ou fora da sala.')
+        return
+      }
       const editable=c=>a.adminKanban||!c.owner||same(c.owner)
       for(const c of old.cards){
         const now=next.cards.find(n=>n.id===c.id)
@@ -301,12 +309,14 @@ export class Store {
     const resumo=line(p.resumo||(creating?'Criação do documento':p.acao==='restaurar'?'Restaura a versão '+p.versao:''),'Resumo da mudança',180)
     const n=(d?.versao??0)+1, data=Date.now(), pai=d?.hash??null
     const hash=createHash('sha256').update(JSON.stringify([doc,n,conteudo,a.autor,data,resumo,pai])).digest('hex')
-    this.transaction(()=>{
+    const write=()=>{
       if(creating)this.run('INSERT INTO docs VALUES(?,?,?,?,?)',doc,id,tipo,titulo,n)
       else this.run('UPDATE docs SET atual=? WHERE id=?',n,doc)
       this.run('INSERT INTO revisoes VALUES(?,?,?,?,?,?,?,?)',doc,n,conteudo,a.autor,data,resumo,hash,pai)
       if(!maintenance)this.post(a,{texto:titulo+' · '+resumo},'documento',doc,n)
-    })
+    }
+    if(maintenance&&this.db.isTransaction)write()
+    else this.transaction(write)
     return this.document(id,doc)
   }
   addFile(a,nome,bytes,path=''){

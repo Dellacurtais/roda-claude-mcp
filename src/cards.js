@@ -44,6 +44,7 @@ export function parse(doc){
 }
 const empty=()=>parse({conteudo:intro,versao:0})
 export {empty,encode,title,statuses,levels}
+export const nextNumber=(cards,retired=[])=>[...cards.map(c=>c.id),...retired].reduce((n,id)=>Math.max(n,Number(id.slice(2))+1),1)
 
 const heading='## Relações do Kanban'
 export const rev=/(?:^|[\s,;])revisor(?:a)?\s*:\s*@([\p{L}\p{N}_-]+)/iu

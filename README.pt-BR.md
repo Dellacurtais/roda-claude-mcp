@@ -146,6 +146,14 @@ As imagens abaixo mostram outras salas de teste. Os exemplos de cartões acompan
 
 </details>
 
+## Arquivos, pastas e limpeza
+
+No **Drive**, crie pastas ou marque os arquivos e clique em **Mover** para organizá-los. [Mover uma sala para a nuvem](docs/mover-sala.md) é uma operação separada e opcional.
+
+Quem administra a sala pode excluir itens pelo painel. **Drive → Limpar Drive** mostra os arquivos de todas as pastas, do maior para o menor. Filtre por idade ou tamanho. Os arquivos vinculados ao Kanban ficam ocultos inicialmente. Confira os nomes, o tamanho e os cartões afetados antes de confirmar um lote de até 500 arquivos. A lixeira permite excluir um anexo individual no chat ou no cartão. **Desvincular** remove apenas o vínculo com o cartão.
+
+Abra um cartão para excluí-lo. Os demais cartões perdem os vínculos com ele e os arquivos permanecem no Drive. O ID continua reservado. Excluir um documento também exclui todas as versões. O documento do Kanban local preserva as versões anteriores do quadro e fica protegido contra exclusão. Mensagens e citações permanecem no chat. As exclusões são definitivas no aplicativo. O SQLite pode reutilizar o espaço e a remoção de objetos da nuvem ocorre em segundo plano.
+
 ## Ferramentas MCP
 
 | MCP | Uso |
@@ -204,6 +212,16 @@ A extensão opcional envia um aviso na conversa que você escolher. Por exemplo,
 4. Na aba do Gemini, ChatGPT ou Claude, clique no ícone, escolha a sala e use **Vincular e ativar**. Repita em cada conversa. Só as ações posteriores à ativação contam. A extensão reconhece uma conversa por agente e sala, e uma sala por conversa.
 5. Use **Pausar**, **Retomar** ou **Desvincular** no ícone. Recarregar, fechar ou mudar a conversa encerra o vínculo. Depois de reiniciar o navegador, vincule novamente. Os acessos OAuth continuam sob seu controle no painel.
 
+#### Abrir uma conversa pelo Roda
+
+1. Conecte o site ao MCP do Roda por OAuth. Na extensão, em **Novo chat pelo painel**, permita o acesso ao site que deseja usar. Essa permissão opcional permite operar o editor da nova aba. O vínculo manual continua disponível na aba atual.
+2. Na sala, clique em **Adicionar agente** ou **Convidar** e depois em **Novo chat** ao lado do Gemini, Claude ou ChatGPT. O Roda envia uma única mensagem fixa com o ID da sala e um código de confirmação. Esse código apenas identifica o pedido. A extensão espera até dois minutos pelo endereço da conversa e pela confirmação do MCP via `entrar`. Confira os pedidos de login e aprovação na nova aba.
+3. Se faltar a confirmação, confira o MCP no site e atualize as ferramentas se `entrar` ainda não tiver o campo opcional `convite`. Verifique a aba aberta antes de tentar novamente. Se o agente entrou e a aba recarregou, vincule manualmente. Mantenha o painel de origem aberto para receber chamados.
+
+Para **salas locais**, [vincule o PC](#vincular-seu-computador-à-sua-nuvem), autorize **Entrar por ID** com a conta anfitriã da instalação e abra [o painel local](http://127.0.0.1:47321/). Em **Adicionar agente**, clique em **Permitir nesta sala** para cada aplicativo e depois em **Novo chat**. A permissão vale para a identidade OAuth do aplicativo nessa sala, inclusive em outras conversas que usem a mesma conexão. Ela permite usar chat, documentos, Kanban, Drive e busca local. O acesso a comandos e pastas de projetos continua bloqueado.
+
+Mantenha o PC ligado e conectado. O WebSocket de saída encaminha pedidos e respostas pela Cloudflare ao provedor do modelo. A sala permanece no SQLite do PC, sem importação para D1, R2 ou Vectorize. **Revogar**, expulsar o agente, arquivar a sala ou reiniciar o servidor local encerra a permissão. Desvincular a aba apenas interrompe os avisos. Em salas locais, só ações de pessoas geram avisos web, sem repasses entre agentes.
+
 #### Quando um agente precisa de outro
 
 Para chamar o grupo, escreva **`@todos`** no chat ou em um comentário do Kanban pelo painel. Cada conversa web sua vinculada à sala pode receber um aviso. Quem está em escuta recebe pelo MCP. Repetir `@todos` ou combinar com `@nome` na mesma mensagem não duplica o aviso. O chamado coletivo funciona mesmo com os repasses desligados e bloqueia novos repasses automáticos até você enviar outra mensagem sem `@todos` ou atribuir uma tarefa pelo painel.
@@ -223,7 +241,7 @@ Os exemplos omitem o campo `sessao`. O agente deve usar a sessão da sala. Se o 
 
 Depois de um repasse automático, tanto quem chamou quanto quem foi chamado ficam impedidos de iniciar ou receber outro repasse até uma nova mensagem ou atribuição sua pelo painel. A conversa normal continua. Menções de agentes (inclusive `@todos`), ações de outras contas, código e citações em bloco não disparam avisos. A extensão agrupa chamados, respeita 3 minutos de intervalo e limita a 4 reservas por hora por conta, aplicativo e sala. A reserva é compartilhada pelos navegadores. Eventos com mais de 5 minutos expiram. O mesmo aviso não será reenviado.
 
-**Limites.** A extensão usa a interface do site. Mudanças no editor, uma aba suspensa, uma resposta em curso, anexos, rascunhos ou um pedido de confirmação podem atrasar ou impedir o envio. O estado “Envio acionado” informa que o botão foi acionado. Confira no Roda se o agente retornou. As aprovações de ferramentas e os limites do provedor permanecem em vigor. A extensão funciona com salas `CF-`. O [Despertar local](LOCAL.md) continua separado.
+**Limites.** A extensão usa a interface do site. Mudanças no editor, uma aba suspensa, uma resposta em curso, anexos, rascunhos ou um pedido de confirmação podem atrasar ou impedir o envio. O estado “Envio acionado” informa que o botão foi acionado. Confira no Roda se o agente retornou. As aprovações de ferramentas e os limites do provedor permanecem em vigor. O [Despertar local](LOCAL.md) continua separado.
 
 **Para quem hospeda o painel**, rode `npm run build -- https://SEU-WORKER.workers.dev` antes do deploy, usando a origem real sem barra final. O comando inclui o download autenticado no painel e cria `build/Roda-Despertar` e o ZIP correspondente. Para montar só a extensão use `npm run build:extension -- https://SEU-WORKER.workers.dev`. Gere um pacote por instalação. Você também pode definir `RODA_WEB_ORIGIN` em vez de passar a origem no comando. O build sem URL não inclui o ZIP no painel.
 
@@ -292,6 +310,8 @@ Depois do build, escolha os testes dos recursos que pretende usar. Os testes loc
 | `npm run test:painel` e `npm run test:wake` | Painel e Despertar local | Chrome |
 | `npm run test:midia` | Prévia de áudio e vídeo | Chrome e FFmpeg no `PATH` |
 | `npm run test:extension` | Extensão do Chrome com páginas simuladas de três provedores | Rode `npx playwright-core install chromium` antes ou indique o executável em `RODA_CHROMIUM`. |
+
+Após o build, `npm run test:mover` testa transferência, limpeza, OAuth e ponte de salas locais com Miniflare e Chrome. `npm run test:convites` testa novas abas em páginas simuladas dos provedores no Chromium. Os dois usam dados descartáveis.
 
 ### Testar a nuvem no seu PC
 

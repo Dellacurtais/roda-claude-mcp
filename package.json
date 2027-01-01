@@ -50,7 +50,8 @@
     "test:accounts": "node test/accounts.mjs",
     "test:oauth:gemini": "node test/oauth.mjs --gemini",
     "test:oauth:claude": "node test/oauth.mjs --claude",
-    "test:extension": "node test/extension.mjs"
+    "test:extension": "node test/extension.mjs",
+    "test:convites": "node test/extension.mjs --convites"
   },
   "devDependencies": {
     "@cloudflare/workers-types": "^5.20261225.1",

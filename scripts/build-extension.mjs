@@ -12,8 +12,8 @@ export async function buildExtension(origin,folder=resolve('build','Roda-Despert
     throw Error('Use a origem HTTPS do painel sem barra final, ou http://127.0.0.1:49771 para teste.')
   const match=u.protocol+'//'+u.hostname+'/*'
   const manifest=JSON.parse(readFileSync('extension/manifest.json'))
-  manifest.content_scripts=[{matches:[match],js:['panel.js'],run_at:'document_idle'}]
-  manifest.host_permissions=[match]
+  manifest.host_permissions=[...new Set([match,'http://127.0.0.1/*'])]
+  manifest.content_scripts=[{matches:manifest.host_permissions,js:['panel.js'],run_at:'document_idle'}]
   mkdirSync(folder,{recursive:true})
   const ico=readFileSync('roda.ico')
   for(let i=0;i<ico.readUInt16LE(4);i++){

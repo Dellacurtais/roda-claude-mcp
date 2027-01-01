@@ -135,6 +135,8 @@ try{
   const [caio]=await api(owner,'convidar_pessoa',{destino:single,login:'Caio'})
   const b=await login('Bia'),c=await login('Caio')
   assert.deepEqual(await panel(b),[team])
+  await api(b,'preparar_limpeza',{sala:team,tipo:'arquivo',ids:['0000000000000000']},403)
+  await api(b,'excluir_itens',{sala:team},403)
   assert.deepEqual(await panel(c),[single])
   const own=(await api(b,'criar_sala',{nome:'Pessoal Bia'})).id
   assert.ok(!(await panel(owner)).includes(own))

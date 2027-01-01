@@ -3,6 +3,7 @@ import {boundNames} from './bound-names.mjs'
 import {join} from 'node:path'
 import {empty,encode,parse,title,levels,statuses,prerequisite,rev,deps,validateCard,related,blocks,relate,attachments} from './cards.js'
 import {commentText,indexComments,indexHistory} from './activity.js'
+import {nextNumber} from './cards.js'
 
 export {fields} from './tools.js'
 const cleanName=s=>s.replace(/^@/,'')
@@ -31,7 +32,7 @@ function edit(model,p,actor,owners,admin){
     check(found,'Participante ausente. Confira os nomes da sala.')
     return found
   }
-  const next=Math.max(0,...cards.map(c=>Number(c.id.slice(2))))+1
+  const next=nextNumber(cards,model.retired)
   const c=creating?{id:'K-'+String(next).padStart(3,'0'),name:p.atividade,owner:'',status:'A fazer',priority:'Normal',detail:''}:{...existing}
   const own=admin||!c.owner||same(actor,c.owner)
   const reviewing=c.status==='Em revisão'&&same(c.detail.match(rev)?.[1]||'',actor)
@@ -98,6 +99,7 @@ export async function boardCall({p,actor,request,signal,home}){
     check(matches.length<=1,'Há dois quadros com o mesmo título. Confira os documentos no painel.')
     const doc=matches[0]
     const model=doc?parse(await read('documentos',{acao:'ler',doc:doc.id})):empty()
+    model.retired=summary.cartoesExcluidos
     const base=model.doc.versao
     const owners=possibleOwners(home,summary,model.cards)
     const files=summary.arquivos,admin=summary.eu?.adminKanban===true

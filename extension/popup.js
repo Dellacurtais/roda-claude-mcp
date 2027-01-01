@@ -1,4 +1,4 @@
-import {names} from './common.js'
+import {names,urls} from './common.js'
 
 const $=selector=>document.querySelector(selector)
 const el=(tag,text,cls='')=>{
@@ -79,3 +79,20 @@ async function render(){
   $('#list').replaceChildren(...(list.length?list.map(row):[el('p','Nenhum envio automático ativo.','empty')]))
 }
 render().catch(error)
+for(const [app,url] of Object.entries(urls)){
+  const scope={origins:[new URL(url).origin+'/*']}
+  const button=el('button','')
+  const show=async()=>{
+    const granted=await chrome.permissions.contains(scope)
+    button.textContent=(granted?'Revogar ':'Permitir ')+names[app]
+    button.onclick=async()=>{
+      try{
+        if(granted)await chrome.permissions.remove(scope)
+        else await chrome.permissions.request(scope)
+        await show()
+      }catch(e){error(e)}
+    }
+  }
+  $('#sites').append(button)
+  show().catch(error)
+}

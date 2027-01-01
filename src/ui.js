@@ -1,5 +1,7 @@
 import {moveDialog} from './migrate-ui.js'
 import {installDrive} from './drive-ui.js'
+import {installCleanup} from './cleanup-ui.js'
+import {webInvites} from './web-invite-ui.js'
 import {FolderInput,FolderPlus} from 'lucide'
 import {pcControls} from './pc-ui.js'
 import {teamControls} from './team.js'
@@ -23,6 +25,7 @@ let profile={}
 const hosted=!!$('meta[name="roda-cloud"]')
 const remote=id=>String(id).startsWith('CF-')
 let cloudUrl=hosted?location.origin:''
+let webBridge=false
 const mobilePanel=$('meta[name="roda-rede"]')?.content==='painel'
 Object.assign(icons,{Cloud,Smartphone,LogOut,UserRoundMinus,EyeOff,ShieldCheck})
 if(location.host==='127.0.0.1:47321')$('.side-bottom').insertAdjacentHTML('afterbegin','<button class="side-action" data-do="mobileAccess"><span data-icon="Smartphone"></span>Acesso pelo celular</button>')
@@ -89,7 +92,9 @@ const staged=new Map()
 const pending=()=>staged.get(roomId)||[]
 const context={$,h,btn,buttonIcon,icon,avatar:(...x)=>avatar(...x),box,bytes,md,toast,report,modal,close,copy:(...x)=>copy(...x),state:()=>s,room:()=>roomId,active:()=>tab,documents:(...x)=>documents(...x),openDoc,refresh}
 const viewer=makeViewer({...context,download})
-const browserDrive=installDrive({...context,viewer,call,date})
+const cleanup=installCleanup({...context,call,date})
+const webInvite=webInvites({...context,origin:()=>cloudUrl,remote,enabled:()=>!mobilePanel&&(hosted||webBridge)})
+const browserDrive=installDrive({...context,viewer,call,date,cleanup})
 const mentions=installMentions({...context,resize:messageResize})
 const board=installBoard({...context,call,viewer,uploadFile,show:()=>{if(tab!=='board'){tab='board';renderTab()}},compose:text=>{
   const el=$('#message')
@@ -170,12 +175,13 @@ function inviteText(long=false){
 }
 function invite(){
   copyData=inviteText(true)
-  modal(hosted?'Convidar':'Convidar agentes',`${hosted&&s.sala.gerenciar?btn('invitePerson','UserRoundPlus','Adicionar pessoa à sala','btn main full',roomId):''}<p>Cole o convite na conversa de cada agente que vai participar de <b>${h(s.sala.nome)}</b>. Use um cliente com o MCP Roda configurado.</p>
+  modal(hosted?'Convidar':'Convidar agentes',`${hosted&&s.sala.gerenciar?btn('invitePerson','UserRoundPlus','Adicionar pessoa à sala','btn main full',roomId):''}${webInvite.html()}<p>Para convidar manualmente, cole o texto na conversa do agente que vai participar de <b>${h(s.sala.nome)}</b>.</p>
   <div class="code-strip"><span>ID da sala</span><code>${roomId}</code>${buttonIcon('copyID','Copy','Copiar ID')}</div>
   <label>Participação<select id="inviteMode"><option value="rodada">Rodada de conversa · até 4 esperas</option><option value="breve">Entrar e se apresentar</option></select></label>
   <textarea id="inviteText" rows="6" readonly aria-label="Convite">${h(copyData)}</textarea>
   ${btn('copyInvite','Copy','Copiar convite','btn main full')}
   ${remote(roomId)?btn('accessKeys','ShieldCheck','Gerenciar chaves MCP','btn full')+'<p class="fine">No computador vinculado, basta o ID. Em outros clientes, configure uma chave da sala no MCP antes de enviar o convite.</p>':'<p class="fine">Confira os vínculos em Acordar agentes.</p>'}`)
+  webInvite.render().catch(report)
   form.onchange=()=>{
     copyData=inviteText($('#inviteMode').value==='rodada')
     $('#inviteText').value=copyData
@@ -410,8 +416,16 @@ async function refresh(){
   const roomChanged=summary.sala.nome!==s.sala.nome||summary.sala.descricao!==s.sala.descricao
   const boardChanged=summary.sala.quadro!==s.sala.quadro||JSON.stringify(summary.pessoas)!==JSON.stringify(s.pessoas)
   const docsChanged=JSON.stringify(summary.documentos)!==JSON.stringify(s.documentos)
-  const filesChanged=JSON.stringify(summary.pastas)!==JSON.stringify(s.pastas)||summary.arquivos.length!==s.arquivos.length||summary.arquivos.some((f,i)=>f.pasta!==s.arquivos[i]?.pasta)
+  const filesChanged=JSON.stringify(summary.pastas)!==JSON.stringify(s.pastas)||summary.arquivos.length!==s.arquivos.length||summary.arquivos.some((f,i)=>f.id!==s.arquivos[i]?.id||f.pasta!==s.arquivos[i]?.pasta)
+  const retired=JSON.stringify(summary.cartoesExcluidos)!==JSON.stringify(s.cartoesExcluidos)
+  const permission=summary.permiteExcluirItens!==s.permiteExcluirItens
+  if(retired||permission)messageHtml.clear()
+  const previous=s
   s=participantView(summary)
+  if(filesChanged){
+    const present=new Set(summary.arquivos.map(f=>f.id))
+    if(previous.arquivos.some(f=>!present.has(f.id)))viewer.forget(roomId)
+  }
   rooms=panel
   renderTop()
   if(roomChanged&&tab==='chat'&&!messages.length)timeline(true)
@@ -421,15 +435,19 @@ async function refresh(){
     else $('#unread').hidden=false
     if(chat.mais)schedule()
   }
-  if(docsChanged && tab==='docs'){
+  if((docsChanged||permission) && tab==='docs'){
     if(view==='list')listDocs()
+    else if(doc&&!s.documentos.some(d=>d.id===doc.id)){
+      if(view==='edit')saveDraft()
+      listDocs()
+    }
     else if(doc&&doc.versao!==s.documentos.find(d=>d.id===doc.id)?.versao){
       const el=$('#versionNotice')
       if(el)el.hidden=false
     }
   }
-  if(filesChanged&&tab==='drive')drive()
-  if(filesChanged&&!chat.mensagens.length&&tab==='chat')timeline()
+  if((filesChanged||permission)&&tab==='drive')drive()
+  if((filesChanged||docsChanged||retired||permission)&&!chat.mensagens.length&&tab==='chat')timeline()
   if(tab==='board'&&(boardChanged||docsChanged||filesChanged||chat.mensagens.some(m=>comment(m))))board.load().catch(report)
 }
 function clearRoomData(id){
@@ -492,8 +510,12 @@ function unpack(m){
     const line=lines.at(-1)
     if(!line.startsWith('📎 '))break
     const f=s.arquivos.find(file=>file.autor===m.autor&&captionLine(file)===line)
-    if(!f)break
-    files.unshift(f)
+    if(f)files.unshift(f)
+    else{
+      const id=line.match(/ \(`drive:([a-f0-9]{16})`\)$/)?.[1]
+      if(!id||s.arquivos.some(file=>file.id===id))break
+      files.unshift({id,excluido:true})
+    }
     lines.pop()
   }
   return {body:lines.join('\n').trimEnd(),files}
@@ -507,13 +529,15 @@ function renderMsg(m,{body,files}){
     const key=roomId+'-'+m.id+'-'+files.length
     if(!messageHtml.has(key)){
       const c=comment({...m,texto:body})
-      try{messageHtml.set(key,c?btn('openTask','Kanban',c.id+(c.progresso==null?'':' · '+c.progresso+'%'),'task-chip',c.id)+md(c.comentario,true):md(body,true))}catch{messageHtml.set(key,'<pre>'+h(body)+'</pre>')}
+      try{messageHtml.set(key,c&&!s.cartoesExcluidos?.includes(c.id)?btn('openTask','Kanban',c.id+(c.progresso==null?'':' · '+c.progresso+'%'),'task-chip',c.id)+md(c.comentario,true):md(body,true))}catch{messageHtml.set(key,'<pre>'+h(body)+'</pre>')}
       if(messageHtml.size>400)messageHtml.delete(messageHtml.keys().next().value)
     }
-    card=`<div class="msg-text markdown">${messageHtml.get(key)}</div>`+files.map(viewer.attachment).join('')
-  }else if(m.tipo==='cartao')card=btn('openTask','Kanban',h(m.texto),'task-chip',m.ref)
+    card=`<div class="msg-text markdown">${messageHtml.get(key)}</div>`+files.map(f=>f.excluido?'<small class="muted">Arquivo excluído</small>':viewer.attachment(f)).join('')
+  }else if(m.tipo==='removido'||m.tipo==='cartao_excluido')card='<small class="muted">'+h(m.texto)+'</small>'
+  else if(m.tipo==='cartao')card=s.cartoesExcluidos?.includes(m.ref)?'<small class="muted">Cartão excluído</small>':btn('openTask','Kanban',h(m.texto),'task-chip',m.ref)
   else if(f)card=viewer.attachment(f)
-  else if(m.tipo==='arquivo')card=h(m.texto)
+  else if(m.tipo==='arquivo')card='<small class="muted">Arquivo excluído</small>'
+  else if(!s.documentos.some(d=>d.id===m.ref))card='<small class="muted">Documento excluído</small>'
   else{
     const boardDoc=s.documentos.find(d=>d.id===m.ref)?.titulo==='Kanban da sala'
     card=`<button class="attachment" data-do="${boardDoc?'tab':'openDoc'}" data-key="${boardDoc?'board':h(m.ref)}">${box(boardDoc?'Kanban':'FileText')}<span><small>Documento · v${m.versao}</small><b>${h(m.texto)}</b></span>${icon('ChevronRight',17)}</button>`
@@ -541,7 +565,7 @@ function timeline(force=false,prepend=false){
   const parts=messages.map(unpack)
   const grouped=new Set(parts.flatMap(p=>p.files.map(f=>f.id)))
   for(const [i,m] of messages.entries()){
-    if(m.tipo==='arquivo'&&grouped.has(m.ref))continue
+    if((m.tipo==='arquivo'||m.tipo==='removido')&&grouped.has(m.ref))continue
     const day=new Date(m.data).toLocaleDateString('pt-BR')
     if(day!==lastDay)body+=`<div class="date"><span>${day===new Date().toLocaleDateString('pt-BR')?'Hoje':day}</span></div>`
     body+=renderMsg(m,parts[i])
@@ -678,7 +702,7 @@ function listDocs(){
     <h3 class="section-name">Da sala <span class="counter">${s.documentos.length}</span></h3>
     <div class="items">${s.documentos.map(d=>`<div class="row"><button class="entry" data-do="openDoc" data-key="${d.id}">${docBox(d.tipo)}<span><b>${h(d.titulo)}</b>
       <small>${h(d.autor)} · ${date(d.data)} · ${h(d.resumo)}</small></span></button>
-      ${btn('history','History','v'+d.versao,'btn ghost',d.id,'Histórico de versões')}${buttonIcon('openDoc','ChevronRight','Abrir',d.id)}</div>`).join('')||
+      ${btn('history','History','v'+d.versao,'btn ghost',d.id,'Histórico de versões')}${docDelete(d)}${buttonIcon('openDoc','ChevronRight','Abrir',d.id)}</div>`).join('')||
       '<div class="blank">'+icon('Files',28)+'<b>Nenhum documento ainda</b><p>Escolha um modelo acima ou peça a um agente para escrever a primeira versão.</p></div>'}</div>
     </div>`
   $('#docs').scrollTop=0
@@ -707,9 +731,10 @@ function leaveEditor(){
   return true
 }
 const boardArchive=()=>remote(roomId)&&doc?.titulo==='Kanban da sala'
+const docDelete=d=>s.permiteExcluirItens&&d.titulo!=='Kanban da sala'?buttonIcon('deleteDoc','Trash2','Excluir documento',d.id):''
 function docTop(){
   return `<div class="doc-top">${btn('backDocs','ArrowLeft','Documentos','btn ghost')}<div class="spacer"></div>
-    ${buttonIcon('export','FileDown','Baixar Markdown')}${btn('history','History','Histórico','btn',doc.id)}${boardArchive()?btn('tab','Kanban','Abrir Kanban','btn main','board'):btn('edit','SquarePen','Editar','btn main')}</div>`
+    ${docDelete(doc)}${buttonIcon('export','FileDown','Baixar Markdown')}${btn('history','History','Histórico','btn',doc.id)}${boardArchive()?btn('tab','Kanban','Abrir Kanban','btn main','board'):btn('edit','SquarePen','Editar','btn main')}</div>`
 }
 function versionNotice(){
   return `<div class="warning" id="versionNotice" hidden>Há uma versão mais recente. ${btn('review','','Ver alterações','text-btn')}</div>`
@@ -864,7 +889,7 @@ const actions={
     for(const k of Object.keys(localStorage))if(k.startsWith('ocultar:'+roomId+':'))localStorage.removeItem(k)
     await refresh()
   },
-  ...board.actions,...browserDrive.actions,
+  ...board.actions,...browserDrive.actions,...cleanup.actions,...webInvite.actions,
   viewFile:viewer.open,
   unstage:key=>{if(!sending){staged.set(roomId,pending().filter(p=>p.key!==key));showPending();messageResize()}},
   menu:()=>document.body.classList.toggle('showMenu'),
@@ -1002,7 +1027,7 @@ changes.onerror=()=>{
 changes.onmessage=e=>{
   const event=JSON.parse(e.data)
   // Invalidations carry no credentials, room contents or send instructions.
-  if(hosted)window.dispatchEvent(new Event('roda:atualizar'))
+  if(hosted||webBridge)window.dispatchEvent(new Event('roda:atualizar'))
   if(event.what==='sala_excluida'){
     if(deleting!==event.sala)removed(event.sala).catch(report)
   }else schedule()
@@ -1022,7 +1047,7 @@ async function boot(){
     $('[data-do=logoutMobile]').title='Sair de @'+profile.login
     $('header [data-do=invite]').innerHTML=icon('UserRoundPlus',16)+'Convidar'
   }
-  if(!hosted)cloudUrl=await call('online',{},'').then(r=>r.url).catch(()=>'')
+  if(!hosted)cloudUrl=await call('online',{},'').then(r=>{webBridge=!!r.ponteWeb;return r.url}).catch(()=>'')
   await init()
   if(hosted&&new URL(location.href).searchParams.get('perfilConferido')==='1'){
     history.replaceState(null,'','/')

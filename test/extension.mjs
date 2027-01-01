@@ -1,7 +1,7 @@
 // Real Chromium extension and isolated Worker. Only provider pages are fixtures.
 // No personal profile, real approval or message to any provider is involved.
 import assert from 'node:assert/strict'
-import {readFileSync,readdirSync} from 'node:fs'
+import {readFileSync,readdirSync,writeFileSync} from 'node:fs'
 import {resolve} from 'node:path'
 import {randomBytes,createHash} from 'node:crypto'
 import {setTimeout as delay} from 'node:timers/promises'
@@ -9,7 +9,8 @@ import {build} from 'esbuild'
 import {Miniflare,convertV4MiniflareOptions} from 'miniflare'
 import {chromium} from 'playwright-core'
 import {buildExtension} from '../scripts/build-extension.mjs'
-import {conversation,promptFor} from '../extension/common.js'
+import {conversation,promptFor,urls,joinPrompt,blankChat} from '../extension/common.js'
+import {testAgent} from './web-invites.mjs'
 import {rate} from '../server/web-wake.js'
 
 const sala='CF-ABCDE-FGHIJ'
@@ -27,6 +28,7 @@ assert.deepEqual(rate([0],3600000),{recent:[]})
 console.log('OK origens, formatos de conversa, aviso fixo, intervalo e limite por hora')
 
 const legacy=process.argv.includes('--legacy')
+const invites=process.argv.includes('--convites')
 const users=[
   ['Gemini','gemini-por-id','https://gemini.google.com/app/bca1234acabdefaa',
     legacy?'<div class="input-area"><rich-textarea><div contenteditable="true" class="ql-editor"><p><br></p></div></rich-textarea><button class="send-button" aria-label="Enviar mensagem">↑</button></div>':
@@ -65,9 +67,16 @@ const eventually=async(fn,desc,limit=10000)=>{
 }
 try{
   origin=(await mf.ready).origin
-  const tmp=await buildExtension(origin,resolve('build','test-extension'))
+  const tmp=await buildExtension(origin,resolve('build',invites?'test-invite':'test-extension'))
   const manifest=JSON.parse(readFileSync(tmp+'/manifest.json'))
   assert.deepEqual(manifest.host_permissions,['http://127.0.0.1/*'])
+  assert.deepEqual(manifest.optional_host_permissions,Object.values(urls).map(u=>new URL(u).origin+'/*'))
+  if(invites){
+    // Model Chrome's one-time optional site grants in this fixture only.
+    manifest.host_permissions.push(...manifest.optional_host_permissions)
+    delete manifest.optional_host_permissions
+    writeFileSync(tmp+'/manifest.json',JSON.stringify(manifest))
+  }
   const db=await mf.getD1Database('DB')
   const sql=(q,...args)=>db.prepare(q).bind(...args).run()
   for(const file of readdirSync('migrations').filter(x=>x.endsWith('.sql')).sort()){
@@ -101,7 +110,8 @@ try{
         return route.fulfill({path:resolve('dist',file)})
       return route.continue()
     }
-    const fake=users.find(v=>v[2]===u.href)
+    const fresh=blankChat(u.href)
+    const fake=users.find(v=>v[2]===u.href||invites&&v[0].toLowerCase()===fresh?.app)
     if(fake)return route.fulfill({contentType:'text/html; charset=utf-8',body:'<!doctype html><body>'+fake[3]+`
       <script>
       window.sent=[]
@@ -116,7 +126,10 @@ try{
         }
         button.disabled=!editor.textContent
       }
-      button.onclick=e=>{e.preventDefault();sent.push(editor.textContent);editor.textContent='';button.disabled=true}
+      button.onclick=e=>{
+        e.preventDefault();sent.push(editor.textContent);editor.textContent='';button.disabled=true
+        if(${!!fresh})history.pushState({},'',${JSON.stringify(fake[2])})
+      }
       </script>`})
     if(u.protocol==='chrome-extension:')return route.continue()
     external.push(u.hostname)
@@ -132,6 +145,37 @@ try{
   await panel.goto(origin)
   await panel.waitForSelector('#status.online',{state:'attached'})
   await panel.waitForSelector('[data-do=room]')
+  if(invites){
+    await panel.locator('header [data-do=invite]').click()
+    await panel.waitForSelector('#webStatus')
+    await panel.evaluate(()=>document.querySelector('[data-do=webChat]').click())
+    assert.equal(ctx.pages().length,1)
+    for(const [name,,path] of users){
+      const app=name.toLowerCase(),mcp=await testAgent(origin,sid,app)
+      const button=panel.locator('[data-do=webChat][data-key="'+app+'"]')
+      const waiting=ctx.waitForEvent('page',{timeout:9000})
+      await button.click()
+      const created=await waiting
+      await eventually(async()=>created.url()===path,'nova aba '+name+' · '+await panel.locator('#webStatus').innerText())
+      const [text]=await created.evaluate(()=>window.sent)
+      const convite=text.match(/"convite":"([a-f0-9]{24})"/)[1]
+      assert.equal(text,joinPrompt(sala,convite))
+      assert.equal((await state()).length,0)
+      await mcp('entrar',{sala,convite})
+      await eventually(async()=>(await state()).some(b=>b.app===app&&b.sala===sala&&b.path===path),'vínculo confirmado '+name)
+      await panel.bringToFront()
+      await button.click()
+      await delay(400)
+      assert.equal(ctx.pages().length,2)
+      assert.equal((await created.evaluate(()=>window.sent)).length,1)
+      await created.close()
+      await eventually(async()=>!(await state()).length,'fechamento')
+    }
+    console.log('OK · convite com clique real, nova aba, confirmação MCP OAuth e bloqueio de duplicação nos três sites simulados')
+    assert.deepEqual(external,[])
+    await panel.locator('#modal [data-do=close]').first().click()
+  }
+  if(!invites){
   await panel.locator('[data-do=chatgptWeb]').click()
   await panel.locator('#modal').getByText(/Use @todos no chat/).waitFor({timeout:5000})
   await panel.getByRole('button',{name:'Ativar repasses',exact:true}).click({timeout:5000})
@@ -222,6 +266,7 @@ try{
   await eventually(async()=>(await state()).length===0,'aba fechada')
   assert.deepEqual(external,[])
   console.log('OK pausa, retomada sem histórico, remoção, troca de chat, limite, aba fechada e zero pedidos externos')
+  }
 }finally{
   await ctx?.close()
   await mf.dispose()

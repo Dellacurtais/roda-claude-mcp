@@ -1,6 +1,6 @@
-import {conversation,promptFor} from './common.js'
+import {conversation,promptFor,blankChat,joinPrompt} from './common.js'
 
-// This code is injected on an explicit click with activeTab, never on all chats.
+// Injected on a manual binding or in the specific tab a user just requested.
 // It receives no message bodies, names from chat, credentials or executable text.
 const controls={
   gemini:{
@@ -33,9 +33,10 @@ const approvalLabel=/^(allow|approve|confirm|always allow|autorizar|permitir|apr
 const approvalCard='[data-test-id="confirmation-action-card"]'
 const unsafe='[role=dialog],[role=alertdialog],dialog[open],[aria-modal=true],[data-testid="approval-request"],[data-testid="tool-approval"],[data-testid="confirmation-dialog"]'
 const files='[data-testid*="attachment"],[data-testid*="file-pill"],[data-testid*="file-upload-preview"],file-preview,upload-preview,[data-testid*="reply-preview"],[data-testid="quote-preview"],[aria-label^="Remove file"],[aria-label^="Remover arquivo"],[aria-label^="Remove attachment"],[aria-label^="Remover anexo"],[aria-label^="Remove image"],[aria-label^="Remover imagem"]'
-function inspect(path,expected=''){
-  const c=conversation(location.href)
+function inspect(path,expected='',joining=false){
+  const c=joining?blankChat(location.href):conversation(location.href)
   if(!c||c.path!==path||window.top!==window)return {state:'changed'}
+  if(joining&&all('[data-message-author-role],user-query,model-response,[data-testid="user-message"],[data-testid="assistant-message"]').length)return {state:'changed'}
   const rule=controls[c.app]
   if(all(unsafe+','+rule.busy).length||all('button[aria-label]').some(b=>stopLabel.test(label(b))))return {state:'busy'}
   const inputs=all(rule.input)
@@ -89,10 +90,11 @@ function attach(){
   },true)
   async function deliver(m){
     if(busy||Date.now()-lastHuman<8000)return 'busy'
-    const probe=inspect(m.path)
-    if(m.type==='probe'||probe.state!=='ready')return probe.state
-    const message=promptFor(m.sala,m.evento)
-    const key=m.sala+':'+m.evento
+    const joining=m.type==='join'||m.type==='blank'
+    const probe=inspect(m.path,'',joining)
+    if(m.type==='probe'||m.type==='blank'||probe.state!=='ready')return probe.state
+    const message=joining?joinPrompt(m.sala,m.convite):promptFor(m.sala,m.evento)
+    const key=joining?'convite':m.sala+':'+m.evento
     if(spent.has(key)||!Number.isSafeInteger(m.until)||Date.now()>m.until)return 'expired'
     spent.add(key)
     busy=true
@@ -100,13 +102,13 @@ function attach(){
     let clicked=false
     try{
       input.focus({preventScroll:true})
-      if(interactions!==before||inspect(m.path).input!==input)return 'draft'
+      if(interactions!==before||inspect(m.path,'',joining).input!==input)return 'draft'
       change(input,message)
       // Background tabs can throttle timers. Never click a delayed stale button.
       for(let i=0;i<30;i++){
         await new Promise(resolve=>setTimeout(resolve,100))
         if(interactions!==before||Date.now()>m.until)return 'expired'
-        const now=inspect(m.path,message)
+        const now=inspect(m.path,message,joining)
         if(now.state==='waiting')continue
         if(now.input!==input||!now.send)return now.state
         clicked=true
@@ -116,7 +118,7 @@ function attach(){
       }
       return text(input)===message?'buttonMissing':'insertFailed'
     }finally{
-      if(!clicked&&before===interactions&&input.isConnected&&text(input)===message&&conversation(location.href)?.path===m.path){
+      if(!clicked&&before===interactions&&input.isConnected&&text(input)===message&&(joining?blankChat(location.href):conversation(location.href))?.path===m.path){
         change(input,'')
       }
       if(before===interactions&&document.activeElement===input&&focus!==input&&focus?.isConnected)focus.focus({preventScroll:true})
@@ -124,7 +126,7 @@ function attach(){
     }
   }
   chrome.runtime.onMessage.addListener((message,sender,reply)=>{
-    if(sender.id!==chrome.runtime.id||!['probe','deliver'].includes(message.type))return
+    if(sender.id!==chrome.runtime.id||!['probe','deliver','blank','join'].includes(message.type))return
     deliver(message).then(state=>reply({state})).catch(()=>reply({state:'uncertain'}))
     return true
   })

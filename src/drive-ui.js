@@ -1,4 +1,4 @@
-export function installDrive({$,room,state,h,btn,buttonIcon,icon,box,bytes,date,viewer,modal,call,close,refresh,toast}){
+export function installDrive({$,room,state,h,btn,buttonIcon,icon,box,bytes,date,viewer,modal,call,close,refresh,toast,cleanup}){
   let path='',query='',current='',selected=new Set()
   const folder=()=>current===room()?path:''
   const enabled=()=>Array.isArray(state().pastas)
@@ -22,7 +22,7 @@ export function installDrive({$,room,state,h,btn,buttonIcon,icon,box,bytes,date,
     const files=state().arquivos
     $('#drive').innerHTML=`<div class="inner">
       <div class="heading"><div><h2>Drive da sala</h2><p>${files.length} ${files.length===1?'arquivo':'arquivos'} · ${bytes(files.reduce((n,f)=>n+f.tamanho,0))}</p></div>
-        <div class="drive-actions">${enabled()?btn('newFolder','FolderPlus','Nova pasta'):''}${btn('upload','Upload','Enviar arquivos','btn main')}</div></div>
+        <div class="drive-actions">${state().permiteExcluirItens&&files.length?btn('cleanDrive','Trash2','Limpar Drive'):''}${enabled()?btn('newFolder','FolderPlus','Nova pasta'):''}${btn('upload','Upload','Enviar arquivos','btn main')}</div></div>
       <div class="drive-tools"><nav aria-label="Caminho do Drive">${btn('folder','HardDrive','Raiz','crumb')}
         ${path?path.split('/').map((part,i,parts)=>icon('ChevronRight',14)+btn('folder','',h(part),'crumb',parts.slice(0,i+1).join('/'))).join(''):''}</nav>
       <label>${icon('Search',16)}<input type="search" id="driveFind" value="${h(query)}" aria-label="Buscar em todo o Drive" placeholder="Buscar arquivo ou autor"></label></div>
@@ -40,7 +40,8 @@ export function installDrive({$,room,state,h,btn,buttonIcon,icon,box,bytes,date,
     const choices=shown.filter(editable)
     $('#driveResults').innerHTML=`<div class="drive-summary">${choices.length?'<input type="checkbox" id="pickAll" aria-label="Selecionar arquivos visíveis">':''}
       <span class="spacer">${q?'Em todo o Drive · ':''}${shown.length} ${shown.length===1?'arquivo':'arquivos'}</span>
-      <button id="moveSelected" data-do="moveFiles" class="btn" hidden></button></div>
+      <button id="moveSelected" data-do="moveFiles" class="btn" hidden></button>
+      <button id="cleanSelected" data-do="cleanSelected" class="btn" hidden></button></div>
       <div class="items">${sub.map(p=>{
         const count=files.filter(f=>f.pasta===p||f.pasta?.startsWith(p+'/')).length
         const empty=!count&&!folders().some(x=>x.startsWith(p+'/'))
@@ -49,13 +50,16 @@ export function installDrive({$,room,state,h,btn,buttonIcon,icon,box,bytes,date,
         ${editable(f)?`<input type="checkbox" class="pick-file" aria-label="Selecionar ${h(f.nome)}" value="${h(f.id)}">`:''}
         <button class="entry drive-file" data-do="viewFile" data-key="${h(f.id)}" title="Visualizar ${h(f.nome)}">${viewer.thumbnail(f)}<span class="spacer"><b>${h(f.nome)}</b><small>${q?h(pathName(f.pasta))+' · ':''}${h(f.autor)} · ${date(f.data)} · ${bytes(f.tamanho)}</small></span></button>
         ${editable(f)?buttonIcon('moveFiles','FolderInput','Mover para pasta',f.id):''}
-        ${buttonIcon('viewFile','Eye','Visualizar',f.id)}${buttonIcon('fileInfo','Info','Detalhes',f.id)}${buttonIcon('download','Download','Baixar',f.id)}</div>`).join('')}</div>
+        ${buttonIcon('viewFile','Eye','Visualizar',f.id)}${buttonIcon('fileInfo','Info','Detalhes',f.id)}${buttonIcon('download','Download','Baixar',f.id)}${state().permiteExcluirItens?buttonIcon('deleteFile','Trash2','Excluir arquivo',f.id):''}</div>`).join('')}</div>
         ${sub.length||shown.length?'':'<p class="muted">'+(q?'Nenhum resultado.':'Nenhum arquivo aqui ainda.')+'</p>'}`
     const all=$('#pickAll'),move=$('#moveSelected')
     const inputs=[...$('#driveResults').querySelectorAll('.pick-file')]
     const update=()=>{
       move.hidden=!selected.size
       move.innerHTML=icon('FolderInput',16)+'Mover ('+selected.size+')'
+      const clean=$('#cleanSelected')
+      clean.hidden=!selected.size||!state().permiteExcluirItens
+      clean.innerHTML=icon('Trash2',16)+'Excluir · '+bytes(choices.reduce((n,f)=>n+(selected.has(f.id)?f.tamanho:0),0))
       if(all){all.checked=selected.size===inputs.length;all.indeterminate=!!selected.size&&!all.checked}
       for(const input of inputs)input.checked=selected.has(input.value)
     }
@@ -98,6 +102,7 @@ export function installDrive({$,room,state,h,btn,buttonIcon,icon,box,bytes,date,
     change()
   }
   return {render,folder,actions:{newFolder,moveFiles,
+    cleanSelected:()=>cleanup.review('arquivo',[...selected]),
     folder:p=>{path=p;query='';selected.clear();render();$('#drive').scrollTop=0},
     delFolder:p=>modal('Excluir pasta vazia?',`<p>Excluir <b>${h(p)}</b> do Drive desta sala?</p>`,()=>apply('excluir_pasta',{pasta:p}),'Excluir pasta')
   }}

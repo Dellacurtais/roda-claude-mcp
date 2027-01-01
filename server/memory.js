@@ -13,8 +13,12 @@ export async function indexPending(d,id){
   if(!rows.length)return false
   const embeddings=await vectors(d.env,rows.map(r=>r.texto))
   await MEMORY.upsert(rows.map((r,i)=>({id:r.id,values:embeddings[i],namespace:id})))
-  await d.batch(rows.map(r=>d.sql('UPDATE memoria SET pendente=0 WHERE sala=? AND id=?',id,r.id)))
-  return rows.length===12
+  // A deletion can commit while the embeddings are being generated. In that
+  // case the earlier queue entry might already have been consumed.
+  const results=await d.batch(rows.map(r=>d.sql('UPDATE memoria SET pendente=0 WHERE sala=? AND id=?',id,r.id)))
+  const gone=rows.filter((_,i)=>results[i].meta.changes===0)
+  if(gone.length)await d.batch(gone.map(r=>d.sql("INSERT OR IGNORE INTO limpeza VALUES(?,'vetor')",id+'/'+r.id)))
+  return rows.length===12||gone.length>0
 }
 export async function cleanup(d,id){
   const rows=await d.all('SELECT id,tipo FROM limpeza WHERE substr(id,1,?)=? LIMIT 100',id.length+1,id+'/')
