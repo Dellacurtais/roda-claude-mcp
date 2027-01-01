@@ -28,7 +28,11 @@ export function localCleanup(store){
   }
   return (sala,p)=>{
     const docs=store.docs(sala),board=docs.find(d=>d.titulo===title)
-    const model=board&&p.tipo!=='documento'?parse(store.revision(board)):empty()
+    let model=empty()
+    if(board&&p.tipo!=='documento'){
+      try{model=parse(store.revision(board))}
+      catch{check(false,'Corrija o formato do documento Kanban da sala antes de excluir cartões ou anexos.',409)}
+    }
     const links=model.links.filter(l=>l.right.startsWith('drive:')).map(l=>({cartao:l.left,arquivo:l.right.slice(6)}))
     if(p.op==='vinculos_drive')return links
     const target=selection(p,check)

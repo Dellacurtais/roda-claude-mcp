@@ -229,14 +229,19 @@ export class Store {
     return {...doc,...rev,atual:doc.versao}
   }
   checkBoard(a,prev,conteudo){
+    const panel=!a.owner&&a.origem==='Painel'
+    // Older panels can create a plain Markdown note under this title.
+    // Keep the initial write and let the host repair such a note later.
+    if(panel&&!prev)return
     const same=name=>name?.normalize('NFC').toLowerCase()===a.autor.normalize('NFC').toLowerCase()
     try{
       const next=parseCards({conteudo})
-      const old=prev?parseCards(prev):{cards:[],links:[]}
+      let old={cards:[],links:[]}
+      if(prev)try{old=parseCards(prev)}catch(e){if(!panel)throw e}
       const retired=new Set(this.deleted(a.sala))
       check(!next.cards.some(c=>retired.has(c.id)),'Um ID excluído não pode ser reutilizado. Atualize o quadro.',409)
       check(old.cards.every(c=>next.cards.some(n=>n.id===c.id)),'Exclua cartões pelo painel ou use o status Arquivado.',403)
-      if(!a.owner&&a.origem==='Painel'){
+      if(panel){
         for(const l of next.links)if(l.right.startsWith('drive:'))check(this.one('SELECT 1 FROM arquivos WHERE sala=? AND id=?',a.sala,l.right.slice(6)),'Anexo excluído ou fora da sala.')
         return
       }
