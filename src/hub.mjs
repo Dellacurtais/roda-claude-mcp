@@ -84,7 +84,7 @@ export function serve({home,port,dir,url}){
     }
     const a=agent?store.agent(p.sessao,agent.id):{sala:store.room(p.sala).id,autor:'Você',origem:'Painel'}
     const room=store.room(a.sala)
-    const read=['sala','ler','acompanhar','buscar_contexto','sair','help_command'].includes(p.op)||
+    const read=['sala','monitor_web','ler','acompanhar','buscar_contexto','sair','help_command'].includes(p.op)||
       (['drive','documentos'].includes(p.op)&&['listar','listar_pastas','ler','historico','comparar','baixar','pasta'].includes(p.acao))
     if(!read)moves.available(room.id)
     if(room.arquivada)check(['sala','ler'].includes(p.op)||(p.op==='documentos'&&['ler','listar','historico','comparar'].includes(p.acao)),'Sala arquivada. Reabra para editar.',403)
@@ -92,7 +92,10 @@ export function serve({home,port,dir,url}){
       case 'preparar_limpeza':case 'excluir_itens':case 'vinculos_drive':
         check(!agent,'Apenas o anfitrião pode excluir itens pelo painel.',403)
         return (cleanup??=localCleanup(store))(room.id,p)
-      case 'sala':return {...store.summary(room),...(agent?{eu:{autor:a.autor,adminKanban:a.adminKanban}}:{permiteExcluirItens:true})}
+      case 'monitor_web':
+        check(!agent,'Use o painel.',403)
+        return web.monitors(room.id)
+      case 'sala':return {...store.summary(room),...(agent?{eu:{autor:a.autor,adminKanban:a.adminKanban}}:{permiteExcluirItens:true,monitores:web.monitors(room.id)})}
       case 'help_command':case 'exec_command':{
         check(agent,'Apenas sessões MCP.',403)
         const {op,sessao,...args}=p

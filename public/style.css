@@ -90,6 +90,11 @@ code{font-family:var(--mono);overflow-wrap:anywhere}
 .kick-dialog .modal-foot .main{background:#b53850;color:white}
 .kick-dialog .modal-foot .main:hover{background:#98213c}
 .person small{font-size:11.5px;font-weight:430}
+.web-monitor{display:flex;align-items:center;gap:4px;margin-top:4px;color:#945304;font-weight:590;font-size:11px;line-height:1.4;overflow-wrap:anywhere}
+.web-monitor svg{flex-shrink:0}
+.web-monitor.ready{color:#08765d}
+.web-monitor.recovering,.web-monitor.busy{color:#5245be}
+.web-monitor.paused,.web-monitor.off{color:#616780}
 .avatar{font-size:12px;display:inline-flex;flex-shrink:0;align-items:center;justify-content:center;position:relative;width:34px;height:34px;border-radius:50%;font-weight:700}
 .me{background:#ddd7ff;color:#6248d6}
 .peach{background:#ffe3cd;color:#975429}

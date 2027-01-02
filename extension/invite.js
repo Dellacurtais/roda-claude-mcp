@@ -1,4 +1,5 @@
 import {names,urls,blankChat,conversation,validRoom} from './common.js'
+import {bounded} from './recovery.js'
 const delay=ms=>new Promise(resolve=>setTimeout(resolve,ms))
 const claimed=new Set()
 const safely=async fn=>{try{return await fn()}catch{return null}}
@@ -30,8 +31,8 @@ export async function invite(msg,sender,{enqueue,links,save,note,source}){
     const tab=await chrome.tabs.create({url,active:true,windowId:sender.tab.windowId})
     opened=true
     const tabId=tab.id
-    const inject=async()=>(await chrome.scripting.executeScript({target:{tabId},files:['chat.js']}))[0].documentId
-    const send=(doc,m)=>chrome.tabs.sendMessage(tabId,m,{documentId:doc})
+    const inject=async()=>(await bounded(chrome.scripting.executeScript({target:{tabId},files:['chat.js']})))[0].documentId
+    const send=(doc,m)=>bounded(chrome.tabs.sendMessage(tabId,m,{documentId:doc}))
     const until=Date.now()+120000
     let doc,sent=false,original
     await progress('Aba aberta. Se o site pedir login, entre nesta aba.')

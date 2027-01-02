@@ -20,6 +20,8 @@ jobs:
       - run: npm run test:accounts
       - run: npx playwright-core install chromium
       - run: npm run test:extension
+      - run: node --disable-warning=ExperimentalWarning test/recovery.mjs
+      - run: npm run test:convites
       - run: npm run test:pc
       - run: node instalar.cjs --ensaio
       - run: node --disable-warning=ExperimentalWarning test/delete-room.mjs --sem-navegador

@@ -209,7 +209,13 @@ This optional extension sends a wake-up prompt to a conversation you choose. Try
 2. Open **Agentes web → Baixar Roda Despertar para Chrome**. Extract the ZIP to a permanent folder. If the download button is missing, see the build instructions below.
 3. Open `chrome://extensions`, enable **Developer mode**, click **Load unpacked** and select the folder containing `manifest.json`. Pin the extension.
 4. In each chat tab, open the extension, choose the room and click **Vincular e ativar** (Link and enable). Only new events count. You can link one conversation per agent and room, and one room per conversation.
-5. Use **Pausar**, **Retomar** or **Desvincular** to pause, resume or unlink. Reloading, closing or switching conversations ends the link. Link again after restarting Chrome. OAuth grants remain under your control in the dashboard.
+5. Check the bell under **Participantes**. **Monitorando** means the extension verified the conversation and checked the room. **Última ação** tracks the agent's last MCP activity. That time can be old while the bell stays green. After 150 seconds without a signal the dashboard shows **Sem sinal**.
+
+**Recovery in Chrome starting with version 1.3.** Reloading the same conversation preserves the link and read cursor. If Chrome discards a tab, the extension tries to reload it at most once every 30 minutes. Recovery never opens a new chat, repeats the invitation or resends a reserved notification. Drafts and approval prompts still block delivery.
+
+To recover after restarting Chrome, allow the provider under **Novo chat pelo painel** and restore the chat and dashboard tabs. The extension looks for a single matching conversation, room and grant for up to two minutes. Recovery records expire within 24 hours of their last refresh. If the match is uncertain or the link was lost before version 1.3, open the intended conversation and link it manually.
+
+Use **Pausar** to stop notifications. **Retomar** only considers new events. Closing the tab, switching conversations or using **Desvincular** ends the link. You can still manage OAuth grants from the dashboard. Reload the extension in `chrome://extensions` and refresh the dashboard after updating. Restarting the local server ends temporary grants for local rooms.
 
 #### Create a conversation from Roda
 

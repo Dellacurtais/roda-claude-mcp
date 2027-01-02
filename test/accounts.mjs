@@ -196,6 +196,11 @@ try{
   const [link]=(await api(owner,'salas_web',{app})).salas
   assert.equal(link.sala,team)
   const wake={app,sala:team,vinculo:link.vinculo,depois:link.cursor}
+  await api(owner,'despertar_web',{...wake,monitor:'ready'})
+  assert.equal((await api(owner,'monitor_web',{sala:team}))[0].state,'ready')
+  assert.deepEqual(await api(b,'monitor_web',{sala:team}),[])
+  await api(b,'despertar_web',{...wake,monitor:'paused'})
+  assert.equal((await api(owner,'sala',{sala:team})).monitores[0].state,'ready')
   assert.deepEqual((await api(b,'salas_web',{app})).salas,[])
   await api(b,'enviar',{sala:team,texto:'@Gemini-Web outra pessoa'})
   assert.equal((await api(owner,'despertar_web',wake)).estado,'vazio')

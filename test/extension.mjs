@@ -94,7 +94,8 @@ try{
   await post('@Gemini-Web @ChatGPT-Web @Claude-Web antes de ativar')
   ctx=await chromium.launchPersistentContext('',{
     headless:true,channel:'chromium',executablePath:process.env.RODA_CHROMIUM||chromium.executablePath(),
-    args:['--disable-extensions-except='+tmp,'--load-extension='+tmp,'--disable-background-networking','--enable-unsafe-extension-debugging']
+    args:['--disable-extensions-except='+tmp,'--load-extension='+tmp,'--disable-background-networking','--enable-unsafe-extension-debugging',
+      '--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1, EXCLUDE localhost']
   })
   const browser=await ctx.browser().newBrowserCDPSession()
   const worker=ctx.serviceWorkers()[0]||await ctx.waitForEvent('serviceworker',{timeout:8000})
@@ -156,20 +157,47 @@ try{
       const waiting=ctx.waitForEvent('page',{timeout:9000})
       await button.click()
       const created=await waiting
-      await eventually(async()=>created.url()===path,'nova aba '+name+' · '+await panel.locator('#webStatus').innerText())
+      // Chromium may start the extension-created tab before Playwright can
+      // intercept it. External DNS is disabled. Load the fixture if needed.
+      await created.waitForLoadState('domcontentloaded')
+      if(!await created.evaluate(()=>Array.isArray(window.sent))){
+        const destinations=await worker.evaluate(async()=> (await chrome.tabs.query({})).map(t=>t.url))
+        assert(destinations.includes(urls[app]),'o convite abriu a URL correta, mesmo sem DNS externo')
+        await created.goto(urls[app])
+      }
+      await eventually(async()=>created.url()===path,'nova aba '+name,16000).catch(async e=>{
+        throw Error(e.message+' · '+await panel.locator('#webStatus').innerText()+' · '+created.url())
+      })
       const [text]=await created.evaluate(()=>window.sent)
       const convite=text.match(/"convite":"([a-f0-9]{24})"/)[1]
       assert.equal(text,joinPrompt(sala,convite))
       assert.equal((await state()).length,0)
       await mcp('entrar',{sala,convite})
       await eventually(async()=>(await state()).some(b=>b.app===app&&b.sala===sala&&b.path===path),'vínculo confirmado '+name)
+      const old=(await state())[0]
+      await created.reload()
+      await eventually(async()=>{
+        const [b]=await state()
+        return b?.id===old.id&&b.doc&&b.doc!==old.doc&&b.at&&b.state==='ready'
+      },'recuperar convite '+name)
+      assert.deepEqual(await created.evaluate(()=>window.sent),[])
+      const receipts=await worker.evaluate(async()=> (await chrome.storage.local.get('receipts')).receipts)
+      for(const str of [path,sala,convite,old.vinculo])assert(!JSON.stringify(receipts).includes(str))
+      // Simulate the storage boundary at browser restart without touching a real profile.
+      await worker.evaluate(()=>chrome.storage.session.clear())
+      await panel.evaluate(()=>window.dispatchEvent(new Event('roda:atualizar')))
+      await eventually(async()=>{
+        const [b]=await state()
+        return b?.restored&&b.path===path&&b.vinculo===old.vinculo&&b.doc&&b.state==='ready'
+      },'reinício '+name)
       await panel.bringToFront()
       await button.click()
       await delay(400)
       assert.equal(ctx.pages().length,2)
-      assert.equal((await created.evaluate(()=>window.sent)).length,1)
+      assert.deepEqual(await created.evaluate(()=>window.sent),[])
       await created.close()
       await eventually(async()=>!(await state()).length,'fechamento')
+      await eventually(async()=>!(await worker.evaluate(async()=> (await chrome.storage.local.get('receipts')).receipts)),'remover recibo')
     }
     console.log('OK · convite com clique real, nova aba, confirmação MCP OAuth e bloqueio de duplicação nos três sites simulados')
     assert.deepEqual(external,[])
@@ -210,6 +238,16 @@ try{
   if(process.env.RODA_SHOTS)await popup.locator('body').screenshot({path:resolve(process.env.RODA_SHOTS,'conversas.png')})
   const [gemini,chatgpt,claude]=pages
   assert.equal((await state())[0].state,'ready')
+  const previous=await state()
+  await Promise.all(pages.map(p=>p.reload()))
+  await eventually(async()=>{
+    const links=await state()
+    return links.length===3&&links.every((b,i)=>b.id===previous[i].id&&b.doc&&b.doc!==previous[i].doc&&b.state==='ready'&&b.at)
+  },'recarregar as três abas manuais')
+  await eventually(async()=>await panel.locator('#members .web-monitor.ready').count()===3,'sinais dos três agentes')
+  assert.equal((await api('monitor_web')).filter(x=>x.state==='ready').length,3)
+  for(const p of pages)assert.deepEqual(await sent(p),[])
+  console.log('OK recuperação simultânea nos três sites sem convite, monitor real no painel e nenhuma mensagem na recarga')
   await chatgpt.evaluate(()=>{editor.textContent='Meu rascunho'})
   await claude.evaluate(()=>document.body.insertAdjacentHTML('beforeend','<button data-testid="stop-button">Stop</button>'))
   const {chave}=await api('credencial',{nome:'Codex'})
@@ -247,10 +285,23 @@ try{
   await post('Pode verificar a fila')
   await eventually(async()=>(await sent(chatgpt)).length===1,'ChatGPT sem rascunho')
   assert.deepEqual(await sent(chatgpt),[promptFor(sala,human.id)])
+  // A reload after a successful reservation must not replay it, even
+  // with several simultaneous dashboard invalidations.
+  const done=(await state()).find(b=>b.app==='claude')
+  await claude.reload()
+  await panel.evaluate(()=>{for(let i=0;i<12;i++)window.dispatchEvent(new Event('roda:atualizar'))})
+  await eventually(async()=>{
+    const current=(await state()).find(b=>b.app==='claude')
+    return current?.doc&&current.doc!==done.doc&&current.cursor>=done.cursor
+  },'recarga sem repetir a reserva')
+  assert.deepEqual(await sent(claude),[])
   console.log('OK @todos via WebSocket, agrupamento, editores, rascunho, geração, aprovação e Kanban')
   await open(gemini)
   await popup.locator('.item').first().getByText('Pausar').click()
   await popup.getByRole('button',{name:'Retomar'}).waitFor()
+  await gemini.reload()
+  await eventually(async()=>await panel.locator('#members .web-monitor.paused').count()===1,'pausa preservada')
+  assert.equal((await state())[0].paused,true)
   await post('@Gemini-Web pausado')
   await popup.getByRole('button',{name:'Retomar'}).click()
   await eventually(async()=>(await state())[0]?.paused===false,'retomada')
@@ -261,7 +312,9 @@ try{
   await eventually(async()=>(await state()).length===1,'navegação')
   await post('@Gemini-Web @ChatGPT-Web @Claude-Web não deve repetir')
   await eventually(async()=>(await state())[0].state==='intervalo','limite')
-  for(const p of pages)assert.equal((await sent(p)).length,1)
+  assert.deepEqual(await sent(gemini),[])
+  assert.deepEqual(await sent(claude),[])
+  assert.equal((await sent(chatgpt)).length,1)
   await gemini.close()
   await eventually(async()=>(await state()).length===0,'aba fechada')
   assert.deepEqual(external,[])

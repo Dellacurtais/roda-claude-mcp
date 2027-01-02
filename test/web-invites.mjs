@@ -76,6 +76,16 @@ export async function testBridge({cfg,db,url,api,page}){
   assert.equal((await gemini('drive',{sessao,acao:'ler',id:f.id})).conteudo,'local')
   await gemini('enviar',{sessao,texto:'@todos sem repasse'})
   const data={depois:agent.cursor,vinculo:agent.vinculo}
+  const monitor=()=>dispatch('/api',{op:'monitor_web',sala})
+  const first=(await dispatch('/api',{op:'sala',sala})).participantes[0]
+  assert.equal((await web('despertar_web',{...data,vinculo:'outro',monitor:'ready'})).estado,'encerrado')
+  assert.equal((await monitor())[0].state,undefined)
+  await web('despertar_web',{...data,monitor:'ready'})
+  const latest=await dispatch('/api',{op:'sala',sala})
+  assert.equal(latest.participantes[0].ativo,first.ativo)
+  assert.equal(latest.monitores[0].state,'ready')
+  assert.equal((await monitor())[0].participante,agent.participante)
+  assert.equal((await gemini('sala',{sessao})).monitores,undefined)
   assert.equal((await web('despertar_web',data)).estado,'vazio')
   await dispatch('/api',{op:'enviar',sala,texto:'@todos confira'})
   assert.equal((await web('despertar_web',data)).estado,'agrupando')

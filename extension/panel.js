@@ -4,7 +4,16 @@ import {localPanel,validRoom,urls} from './common.js'
 if([PANEL_ORIGIN,localPanel].includes(location.origin)&&location.pathname==='/'&&!globalThis.rodaPanel){
   globalThis.rodaPanel=true
   const pc=location.origin===localPanel
-  document.documentElement.dataset.rodaDespertar='1.2'
+  document.documentElement.dataset.rodaDespertar='1.3'
+  async function showStatus(){
+    const sala=document.getElementById('members')?.dataset.sala
+    if(!validRoom(sala))return
+    try{
+      const list=await chrome.runtime.sendMessage({type:'monitor',sala})
+      if(Array.isArray(list))window.dispatchEvent(new CustomEvent('roda:monitor',{detail:{sala,list}}))
+    }catch{}
+  }
+  window.addEventListener('roda:consultar-monitor',showStatus)
   const status=(sala,app,text)=>{
     const el=document.querySelector('#modal[open] #webStatus')
     if(el&&el.dataset.sala===sala&&el.dataset.app===app)el.textContent=text
@@ -36,17 +45,19 @@ if([PANEL_ORIGIN,localPanel].includes(location.origin)&&location.pathname==='/'&
   window.addEventListener('roda:atualizar',changed)
   chrome.runtime.onMessage.addListener((message,sender,reply)=>{
     if(sender.id!==chrome.runtime.id||location.pathname!=='/')return
+    if(message.type==='status'){showStatus();return}
     if(message.type==='progress'){status(message.sala,message.app,message.text);return}
     if(message.type!=='read')return
-    const {op,app,sala,vinculo,depois,reservar,convite}=message.payload
+    const {op,app,sala,vinculo,depois,reservar,convite,monitor}=message.payload
     if(!['salas_web','despertar_web','convite_web'].includes(op))return
     const local=op==='salas_web'&&pc||validRoom(sala)&&!sala.startsWith('CF-')
     if(local&&!pc)return
     fetch(local?'/web':'/api',{method:'POST',credentials:'same-origin',cache:'no-store',redirect:'error',
       headers:{'content-type':'application/json','x-roda-ui':'1'},
-      body:JSON.stringify({op,app,sala,vinculo,depois,reservar,convite}),signal:AbortSignal.timeout(7000)
+      body:JSON.stringify({op,app,sala,vinculo,depois,reservar,convite,monitor}),signal:AbortSignal.timeout(7000)
     }).then(async r=>reply(r.ok?{data:await r.json()}:{status:r.status,error:(await r.json()).erro})).catch(()=>reply({status:0}))
     return true
   })
   changed()
+  showStatus()
 }

@@ -8,6 +8,7 @@ import {boardCall} from './kanban.mjs'
 import {title,parse} from './cards.js'
 import {changes,mentions} from './wake-engine.mjs'
 import {rate} from './web-rate.js'
+import {pulse} from './web-monitor.js'
 
 const token=()=>randomBytes(24).toString('hex')
 const allowed=['entrar','recuperar','sala','enviar','acompanhar','documentos','kanban','drive','buscar_contexto','sair']
@@ -128,7 +129,10 @@ export function localWeb({home,store,handle,available}){
   // new web calls. Re-evaluate the current assignment before reserving it.
   function wake(g,p){
     const a=store.sessions.get(g.session)
-    if(!a||!g.ready||g.link!==p.vinculo)return {estado:'encerrado'}
+    if(!a||g.link!==p.vinculo)return {estado:'encerrado'}
+    if(!g.ready)return {estado:'recovering'}
+    const seen=pulse(p.monitor)
+    if(seen&&!p.reservar)a.monitor=seen
     const now=Date.now(),end=cursor(store,g.sala),empty={estado:'vazio',cursor:end}
     const after=Math.max(g.read,g.reserved,p.depois)
     if(after>=end)return empty
@@ -162,7 +166,8 @@ export function localWeb({home,store,handle,available}){
     const {op,sala,app}=p
     if(op==='salas_web'){
       return {login:'PC',salas:[...grants.values()].filter(g=>g.ready&&g.app===app&&g.link).map(g=>({
-        sala:g.sala,nome:store.room(g.sala).nome,autor:g.agent.name,cursor:cursor(store,g.sala),vinculo:g.link
+        sala:g.sala,nome:store.room(g.sala).nome,autor:g.agent.name,cursor:cursor(store,g.sala),vinculo:g.link,
+        participante:store.sessions.get(g.session)?.participante
       }))}
     }
     const room=store.room(sala)
@@ -190,7 +195,16 @@ export function localWeb({home,store,handle,available}){
     if(op==='despertar_web')return g?wake(g,p):{estado:'encerrado'}
     check(op==='convite_web'&&g?.ready,'Autorize este agente na sala local.',403)
     return {disponivel:true,agente:g.session&&p.convite&&p.convite===g.convite?
-      {sala,nome:room.nome,autor:provider.name,cursor:cursor(store,sala),vinculo:g.link}:null}
+      {sala,nome:room.nome,autor:provider.name,cursor:cursor(store,sala),vinculo:g.link,participante:store.sessions.get(g.session)?.participante}:null}
+  }
+  function monitors(sala){
+    const rows=[]
+    for(const g of grants.values()){
+      if(g.sala!==sala)continue
+      const a=store.sessions.get(g.session)
+      if(a)rows.push({participante:a.participante,...(g.ready?a.monitor:pulse('recovering'))})
+    }
+    return rows
   }
   const cycle=setInterval(()=>{
     for(const g of grants.values())if(g.ws?.readyState===WebSocket.OPEN){
@@ -198,5 +212,5 @@ export function localWeb({home,store,handle,available}){
       else{g.pong=false;g.ws.ping()}
     }
   },30000).unref()
-  return {changed,control,enabled:()=>grants.size>0,close:()=>{clearInterval(cycle);for(const g of grants.values())remove(g)}}
+  return {changed,control,monitors,enabled:()=>grants.size>0,close:()=>{clearInterval(cycle);for(const g of grants.values())remove(g)}}
 }

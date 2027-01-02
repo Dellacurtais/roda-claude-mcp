@@ -1,6 +1,7 @@
 import {check,digest,webApp} from './base.js'
 import {visibility,bindUser} from './accounts.js'
 import {mentions} from '../src/wake-mentions.js'
+import {pulse,heartbeatTTL} from '../src/web-monitor.js'
 
 // A binding follows one account, grant and participant. It survives an idle
 // session refresh but not a replacement grant. Never return an MCP session.
@@ -18,7 +19,7 @@ const selection=`SELECT a.sala,a.participante,a.acesso,a.autor,k.data,s.nome,
 export async function webRooms(d,user,app){
   const rooms=await d.all(selection+identity+' AND '+visibility+' ORDER BY s.nome',...params(app,user),...bindUser(user))
   return {login:user.login,salas:rooms.map(row=>({
-    sala:row.sala,nome:row.nome,autor:row.autor,cursor:row.cursor,vinculo:fingerprint(row)
+    sala:row.sala,nome:row.nome,autor:row.autor,cursor:row.cursor,vinculo:fingerprint(row),participante:row.participante
   }))}
 }
 
@@ -32,7 +33,7 @@ const ttl=5*minute
 const pollGrace=65000
 const alias=s=>s.normalize('NFC').toLowerCase()
 // Match both types of OAuth grant by exact ID, regardless of display name.
-const isWeb=a=>['chatgpt','gemini','claude'].some(app=>{
+export const isWeb=a=>['chatgpt','gemini','claude'].some(app=>{
   const provider=webApp(app,a.conta)
   return a.acesso===provider.id||a.acesso===provider.prefix+a.sala
 })
@@ -44,6 +45,7 @@ export class WebCalls{
     sql.exec('CREATE TABLE IF NOT EXISTS repasse_web(conta TEXT PRIMARY KEY)')
     sql.exec('CREATE TABLE IF NOT EXISTS rodada_web(conta TEXT, agente TEXT, PRIMARY KEY(conta,agente))')
     sql.exec('CREATE TABLE IF NOT EXISTS escuta_web(agente TEXT PRIMARY KEY, ate INTEGER NOT NULL)')
+    sql.exec('CREATE TABLE IF NOT EXISTS monitor_web(agente TEXT PRIMARY KEY, estado TEXT NOT NULL, visto INTEGER NOT NULL, acesso INTEGER NOT NULL)')
     sql.exec(`CREATE TABLE IF NOT EXISTS chamada_web(
       alvo TEXT,evento INTEGER,conta TEXT,origem TEXT,criada INTEGER,acesso INTEGER,cartao TEXT,versao INTEGER,
       PRIMARY KEY(alvo,evento))`)
@@ -117,6 +119,19 @@ export class WebCalls{
   clearAgent(id){
     this.sql.exec('DELETE FROM chamada_web WHERE alvo=? OR origem=?',id,id)
     this.sql.exec('DELETE FROM escuta_web WHERE agente=?',id)
+    this.sql.exec('DELETE FROM monitor_web WHERE agente=?',id)
+  }
+  signals(){
+    const rows=this.sql.exec('SELECT agente,estado,visto,acesso FROM monitor_web WHERE visto>?',Date.now()-heartbeatTTL).toArray()
+    return new Map(rows.map(r=>[r.agente,r]))
+  }
+  heartbeat(row,value){
+    const seen=pulse(value)
+    if(!seen)return
+    const prior=this.one('SELECT * FROM monitor_web WHERE agente=?',row.participante)
+    if(prior?.estado===seen.state&&prior.acesso===row.data&&seen.at-prior.visto<30000)return
+    this.sql.exec('DELETE FROM monitor_web WHERE visto<=?',seen.at-heartbeatTTL)
+    this.sql.exec('INSERT OR REPLACE INTO monitor_web VALUES(?,?,?,?)',row.participante,seen.state,seen.at,row.data)
   }
   // Revalidate the target and pending action in the same serialized turn as
   // the reservation. A second browser, a late read or a kick wins only once.
@@ -126,6 +141,7 @@ export class WebCalls{
       (reservar==null||Number.isSafeInteger(reservar)&&reservar>0),'Cursor inválido.')
     const row=await d.one(selection+identity+' AND s.id=?',...params(app,user),sala)
     if(!row||fingerprint(row)!==vinculo)return {estado:'encerrado'}
+    if(!reservar)this.heartbeat(row,p.monitor)
     const {cursor,participante:target}=row,empty={estado:'vazio',cursor}
     if(cursor<=depois)return empty
     const dest=digest(JSON.stringify([user.id,app]))

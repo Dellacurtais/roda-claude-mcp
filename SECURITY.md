@@ -15,7 +15,9 @@ O Roda destina-se a um anfitrião e agentes autorizados. O usuário do sistema o
 
 ## Extensão Roda Despertar
 
-O pacote é gerado para uma única origem do Roda Cloud. Confira o endereço da instalação e carregue apenas uma cópia de confiança. A extensão recebe acesso ao painel e usa `activeTab` e `scripting` para atuar na conversa que você selecionou. Ela não pede acesso permanente aos três sites, ao histórico de navegação, a cookies ou a arquivos locais. Os vínculos, incluindo o endereço da conversa, ficam no armazenamento de sessão do navegador. A URL da conversa não é enviada ao Roda.
+O pacote é gerado para uma única origem do Roda Cloud. Confira o endereço da instalação e carregue apenas uma cópia de confiança. A extensão recebe acesso ao painel e usa `activeTab` e `scripting` para atuar na conversa selecionada. O acesso permanente a cada provedor é opcional e permite abrir novos chats e reconhecer abas restauradas. A URL da conversa fica no armazenamento de sessão do navegador e não é enviada ao Roda.
+
+A partir da versão 1.3, a extensão guarda em `chrome.storage.local` referências de comparação da URL e da autorização (SHA-256), provedor, tipo de painel, cursor e horários. Elas expiram em até 24 horas e são removidas ao pausar ou desvincular. O navegador precisa ter permissão para o site, uma única aba correspondente e acesso à mesma sala pela mesma autorização. A recuperação nunca cria um convite. O painel recebe apenas o estado e o horário do monitoramento associados ao participante. O sinal vence em 150 segundos e não registra uma ação do agente.
 
 O painel usa a sessão normal da conta. A extensão recebe metadados das salas vinculáveis, do participante e dos eventos. O aviso enviado ao provedor contém uma orientação fixa, o ID da sala e o cursor. O agente pode ler os dados da sala pelas permissões do MCP. Confira o provedor e a conversa antes de ativar. A extensão não verifica a identidade da conta do provedor nem concede permissões de ferramentas. Em um PC compartilhado, desvincule as conversas e saia das contas antes de trocar de usuário.
 

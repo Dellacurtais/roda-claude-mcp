@@ -16,6 +16,7 @@ import {AudioLines,FileVideo,Play,CirclePlay,RotateCcw,RotateCw,Repeat,Headphone
 import {Cloud,Smartphone,LogOut,UserRoundMinus,EyeOff,ShieldCheck} from 'lucide'
 import {comment} from './activity.js'
 import {previousConnections} from './presence.js'
+import {installMonitor} from './web-monitor-ui.js'
 
 const icons={FolderInput,FolderPlus,Hash,Plus,UserRoundPlus,Search,Archive,CircleHelp,Menu,MessageSquare,Files,Folder,Paperclip,AtSign,FilePlus2,SendHorizontal,X,ChevronDown,Copy,ChevronRight,Users,Settings2,Check,Clipboard,ListChecks,Route,FileText,FilePenLine,FileDown,FolderOpen,Upload,Download,File,Box,SquarePen,History,Eye,Pencil,Reply,Clock3,GitCompare,GitCommitHorizontal,Undo2,Monitor,Bot,UserRound,CircleAlert,ArchiveRestore,ArrowLeft,Save,FileCode2,FileImage,BookOpen,Code2,HardDrive,Link2,AlignLeft,Info,ArrowRight}
 const $=q=>document.querySelector(q),$$=q=>[...document.querySelectorAll(q)]
@@ -89,6 +90,7 @@ $('main').append(noRooms)
 let roomId='',rooms=[],s,tab='chat',messages=[],more=false,reply=null,view='list',doc
 let refreshId=0,loadId=0,timer,copyData='',sending=false,uploadRoom,refreshTimer,editorKey
 const staged=new Map()
+const monitor=installMonitor({room:()=>roomId,state:()=>s,call,render:members,icon})
 const pending=()=>staged.get(roomId)||[]
 const context={$,h,btn,buttonIcon,icon,avatar:(...x)=>avatar(...x),box,bytes,md,toast,report,modal,close,copy:(...x)=>copy(...x),state:()=>s,room:()=>roomId,active:()=>tab,documents:(...x)=>documents(...x),openDoc,refresh}
 const viewer=makeViewer({...context,download})
@@ -290,6 +292,8 @@ const tint=name=>name==='Você'?'me':['lilac','peach','aqua','sky'][[...name].re
 const avatar=(name,dot='')=>`<span class="avatar ${tint(name)}">${name==='Você'?icon('UserRound',18):h(name.slice(0,2).toUpperCase())}${dot?'<i class="'+dot+'"></i>':''}</span>`
 function members(){
   if(!s)return
+  $('#members').dataset.sala=roomId
+  monitor.select(roomId)
   const people=(s.pessoas||[{autor:'Você'}]).map(p=>({...p,humano:true,origem:'Pessoa',proprio:p.autor===(s.eu?.autor||'Você')}))
   const all=[...people,...s.participantes]
   $('#count').textContent=all.length
@@ -300,7 +304,7 @@ function members(){
       buttonIcon('kick','UserRoundMinus','Chutar '+a.autor,a.participante):
       buttonIcon('hidePresence','EyeOff','Ocultar presença de '+a.autor,a.autor)
     const admin=a.participante&&s.sala.gerenciar!==false?buttonIcon('boardAdmin','ShieldCheck',(a.adminKanban?'Remover administrador do Kanban · ':'Tornar administrador do Kanban · ')+a.autor,a.participante):''
-    return `<div class="person ${a.adminKanban?'admin':''}" title="${h(a.origem)}">${avatar(a.autor,a.humano?(a.proprio?'on':''):a.esperando?'on':mins===0?'recent':'idle')}<div><b>${h(a.autor)}</b>${a.adminKanban?'<strong>Admin do Kanban</strong>':''}<small>${desc}</small></div>${admin}${remove}</div>`
+    return `<div class="person ${a.adminKanban?'admin':''}" title="${h(a.origem)}">${avatar(a.autor,a.humano?(a.proprio?'on':''):a.esperando?'on':mins===0?'recent':'idle')}<div><b>${h(a.autor)}</b>${a.adminKanban?'<strong>Admin do Kanban</strong>':''}<small>${desc}</small>${monitor.badge(a)}</div>${admin}${remove}</div>`
   }).join('')
   if(s.ocultos)$('#members').insertAdjacentHTML('beforeend',btn('showPresence','Eye','Mostrar ocultos ('+s.ocultos+')','side-action'))
   if(s.anteriores)$('#members').insertAdjacentHTML('beforeend',btn('olderPresence',s.expandido?'ChevronDown':'ChevronRight','Conexões anteriores ('+s.anteriores+')','side-action'))
@@ -466,6 +470,8 @@ function resetRoom(){
   if($('#fileViewer').open)$('#fileViewer').close()
   if(form.open)close()
   roomId='';s=null;messages=[];reply=null;doc=null;tab='chat';view='list';editorKey=null
+  delete $('#members').dataset.sala
+  monitor.select('')
   $('#message').value=''
   $('#reply').hidden=true
   $('#popover').hidden=true

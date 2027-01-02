@@ -3,7 +3,8 @@ import {deletedCards} from '../src/cleanup.js'
 import {cleanupItems} from './cleanup.js'
 import {computer} from './pc.js'
 import {localChannel} from './local-rooms.js'
-import {WebCalls,webRooms} from './web-wake.js'
+import {WebCalls,webRooms,isWeb} from './web-wake.js'
+import {watching} from '../src/web-monitor.js'
 import {callName} from '../src/wake-mentions.js'
 import {DurableObject} from 'cloudflare:workers'
 import {Db,check,host,digest,uid,update,line,name,failure,Problem,webApp,webForLink,webName} from './base.js'
@@ -152,16 +153,28 @@ export class Sala extends DurableObject{
       return {ok:true}
     })
   }
-  async members(id){
-    const rows=await this.d.all(`SELECT a.participante,a.autor,a.ativo,a.adminKanban,k.nome origem FROM agentes a
-      JOIN acessos k ON k.id=a.acesso WHERE a.sala=? AND a.sessao IS NOT NULL AND a.ativo>? ORDER BY a.rowid`,id,Date.now()-8*3600000)
-    return rows.map(a=>({...a,adminKanban:!!a.adminKanban,esperando:this.waiting.has(a.participante)}))
+  async members(id,viewer,monitores=[]){
+    const signals=this.calls.signals(),cutoff=Date.now()-8*3600000
+    const rows=await this.d.all(`SELECT a.participante,a.autor,a.ativo,a.adminKanban,k.nome origem,a.acesso,a.sala,k.conta,k.data FROM agentes a
+      JOIN acessos k ON k.id=a.acesso WHERE a.sala=? AND a.sessao IS NOT NULL AND a.expulso=0
+      AND (a.ativo>? OR a.participante IN (SELECT value FROM json_each(?))) ORDER BY a.rowid`,id,cutoff,JSON.stringify([...signals.keys()]))
+    const people=[]
+    for(const row of rows){
+      const {participante,autor,ativo,origem,adminKanban}=row
+      const current=signals.get(participante)
+      const monitor=current?.acesso===row.data?{state:current.estado,at:current.visto}:null
+      if(ativo<=cutoff&&!watching(monitor))continue
+      if(viewer&&row.conta===viewer.id&&isWeb(row))monitores.push({participante,...monitor})
+      people.push({participante,autor,ativo,origem,adminKanban:!!adminKanban,esperando:this.waiting.has(participante)})
+    }
+    return people
   }
   async summary(r,a){
-    const [participantes,documentos,arquivos,pastas]=await Promise.all([this.members(r.id),docs(this.d,r.id),files(this.d,r.id),folders(this.d,r.id)])
+    const monitores=[]
+    const [participantes,documentos,arquivos,pastas]=await Promise.all([this.members(r.id,a.viewer,monitores),docs(this.d,r.id),files(this.d,r.id),folders(this.d,r.id)])
     const {dono,...publicRoom}=r
     return {sala:a.viewer?roomView(r,a.viewer):publicRoom,participantes,documentos,arquivos,pastas,presenca:2,
-      ...(a.viewer?{permiteExcluirItens:manager(a.viewer,r),cartoesExcluidos:(await this.d.all(deletedCards,r.id)).map(row=>row.ref)}:{}),
+      ...(a.viewer?{monitores,permiteExcluirItens:manager(a.viewer,r),cartoesExcluidos:(await this.d.all(deletedCards,r.id)).map(row=>row.ref)}:{}),
       pessoas:await roomPeople(this.d,r.id),eu:{autor:a.autor,adminKanban:!!a.adminKanban}}
   }
   async agent(r,key,p){
@@ -283,6 +296,12 @@ export class Sala extends DurableObject{
     if(p.op==='despertar_web'){
       check(viewer,'Use o painel.',403)
       return this.calls.check(d,this.waiting,viewer,p)
+    }
+    if(p.op==='monitor_web'){
+      check(viewer,'Use o painel.',403)
+      const monitores=[]
+      await this.members(id,viewer,monitores)
+      return monitores
     }
     if(p.op==='convite_web'){
       const provider=viewer&&typeof p.app==='string'&&webApp(p.app,viewer.id)

@@ -3,6 +3,7 @@ import { DatabaseSync } from 'node:sqlite'
 import {deletedCards} from './cleanup.js'
 import {callName,mentionTarget} from './wake-mentions.js'
 import {boundNames} from './bound-names.mjs'
+import {watching} from './web-monitor.js'
 import { randomBytes, randomUUID, createHash } from 'node:crypto'
 import { diffLines } from 'diff'
 import path from 'node:path'
@@ -96,7 +97,11 @@ export class Store {
   prune(){
     const now=Date.now()
     for(const a of this.sessions.values()){
-      if(now-a.ativo>8*3600000){this.leave(a);continue}
+      if(now-a.ativo>8*3600000){
+        if(!watching(a.monitor)){this.leave(a);continue}
+        // A verified browser can keep its listener, never an idle admin role.
+        if(a.adminKanban){a.adminKanban=false;this.notify(a.sala,'presenca')}
+      }
       if(!a.pid)continue
       try{process.kill(a.pid,0)}catch(e){
         // Sinal zero só consulta a existência do processo. Falta de permissão não é saída.

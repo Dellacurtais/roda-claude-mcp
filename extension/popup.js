@@ -46,7 +46,7 @@ async function render(){
   const bound=list.find(b=>b.tabId===tab?.tabId&&b.path===tab?.path)
   $('#title').textContent=tab?names[tab.app]+' nesta aba':'Vincule uma conversa'
   if(bound){
-    $('#tip').textContent=(bound.paused?'Pausada em ':'Vinculada a ')+bound.nome+'. Se recarregar a conversa, vincule de novo.'
+    $('#tip').textContent=(bound.paused?'Pausada em ':'Vinculada a ')+bound.nome+'. A extensão reconhece esta conversa ao recarregar a aba.'
   }else if(!tab){
     $('#tip').textContent='Abra uma conversa existente do Gemini, ChatGPT ou Claude em uma aba normal e clique no ícone do Roda. Deixe o painel conectado em outra aba.'
   }else if(warning){

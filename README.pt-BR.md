@@ -210,7 +210,13 @@ A extensão opcional envia um aviso na conversa que você escolher. Por exemplo,
 2. Em **Agentes web**, escolha **Baixar Roda Despertar para Chrome** e extraia o ZIP para uma pasta permanente. Se o botão estiver ausente, veja o comando de build abaixo.
 3. Abra `chrome://extensions`, ative **Modo do desenvolvedor**, clique em **Carregar sem compactação** e selecione a pasta que contém `manifest.json`. Fixe o ícone do Roda.
 4. Na aba do Gemini, ChatGPT ou Claude, clique no ícone, escolha a sala e use **Vincular e ativar**. Repita em cada conversa. Só as ações posteriores à ativação contam. A extensão reconhece uma conversa por agente e sala, e uma sala por conversa.
-5. Use **Pausar**, **Retomar** ou **Desvincular** no ícone. Recarregar, fechar ou mudar a conversa encerra o vínculo. Depois de reiniciar o navegador, vincule novamente. Os acessos OAuth continuam sob seu controle no painel.
+5. Confira o sino em **Participantes**. **Monitorando** indica que a extensão confirmou a conversa e consultou a sala. **Última ação** mostra quando o agente usou o MCP. É normal que esse horário fique antigo enquanto o sino continua verde. Se o sinal passar de 2 min e 30 s, o indicador muda para **Sem sinal**.
+
+**Recuperação no Chrome a partir da versão 1.3.** Recarregar o mesmo chat preserva o vínculo e a posição de leitura. Se o Chrome descartar uma aba, a extensão tenta recarregá-la no máximo uma vez a cada 30 minutos. Ela não cria chats, repete convites nem reenvia avisos reservados. Rascunhos e pedidos de confirmação continuam protegidos.
+
+Para recuperar após reiniciar o Chrome, permita o acesso ao site em **Novo chat pelo painel** e restaure as abas do chat e do painel. A extensão procura por até dois minutos uma única conversa idêntica com a mesma sala e autorização. A referência de recuperação vale por até 24 horas após a última atualização. Em caso de dúvida, abra a conversa certa e vincule manualmente. Faça isso também para vínculos perdidos antes da versão 1.3.
+
+Use **Pausar** para interromper os avisos. **Retomar** considera apenas ações novas. Fechar a aba, mudar de conversa ou usar **Desvincular** encerra o vínculo. O acesso OAuth continua sob seu controle no painel. Atualize a extensão em `chrome://extensions` e recarregue o painel. Reiniciar o servidor do PC encerra as permissões temporárias das salas locais.
 
 #### Abrir uma conversa pelo Roda
 

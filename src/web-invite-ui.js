@@ -36,7 +36,7 @@ export function webInvites({$,h,btn,room,origin,remote,enabled,toast}){
     webAllow:app=>render(app,'permitir'),webRevoke:app=>render(app,'revogar'),
     webChat:()=>{
       const status=$('#webStatus')
-      const text='Ative o Roda Despertar 1.2 neste navegador e recarregue o painel. No PC, use 127.0.0.1 na porta 47321 e a extensão da mesma nuvem.'
+      const text='Ative o Roda Despertar 1.3 neste navegador e recarregue o painel. No PC, use 127.0.0.1 na porta 47321 e a extensão da mesma nuvem.'
       if(status)status.textContent=text
       else toast(text,true)
     }
